@@ -430,6 +430,9 @@ const anioDe=s=>MOD_IDX[normMod(s)]||null;
 const marcaDe=n=>n.startsWith('iPhone')?'Apple':n.split(' ')[0];
 const SEG_MARCAS=['Apple','Samsung','Motorola','Xiaomi'];
 function imeiOk(s){if(!/^\d{15}$/.test(s))return false;let t=0;for(let i=0;i<15;i++){let d=+s[i];if(i%2){d*=2;if(d>9)d-=9}t+=d}return t%10===0}
+const imeiUsado=(a,r)=>a.some(x=>x.id!==r.id&&x.estado!=='baja'&&[x.imei1,x.imei2].some(i=>i===r.imei1||i===r.imei2));
+const EST={pendiente:'<span class="st pe">Pendiente de activación</span>',activo:'<span class="st ok">Activo</span>',baja_solicitada:'<span class="st pe">Baja solicitada</span>',baja:'<span class="st no">Dado de baja</span>'};
+const estTxt=r=>EST[r.estado]||EST.pendiente;
 function waTo(tel,txt){return 'https://wa.me/'+tel+'?text='+encodeURIComponent(txt)}
 function waLink(p){
   const a=CONFIG.admins.find(x=>x.tel===p.adminTel)||{nombre:p.adminNombre,tel:p.adminTel};
@@ -505,7 +508,9 @@ function demoBackend(){
     async settings(){const s=LS.get('tc_settings',null)||structuredClone(DEF);if(s.tienda==='Tu Tienda Celular')s.tienda=DEF.tienda;return s},
     async saveSettings(s){LS.set('tc_settings',s)},
     async clients(){return Object.values(LS.get('tc_users',{})).filter(u=>!adminOf(u.email))},
-    async addSeguro(r){const a=LS.get('tc_seguros',[]);if(a.some(x=>x.imei1===r.imei1||x.imei2===r.imei2||x.imei1===r.imei2||x.imei2===r.imei1))throw new Error('Ese IMEI ya está registrado en un plan.');a.unshift(r);LS.set('tc_seguros',a)},
+    async addSeguro(r){const a=LS.get('tc_seguros',[]);if(imeiUsado(a,r))throw new Error('Ese IMEI ya está registrado en un plan.');a.unshift(r);LS.set('tc_seguros',a)},
+    async editSeguro(id,patch){const a=LS.get('tc_seguros',[]),i=a.findIndex(x=>x.id===id);if(i<0)throw new Error('No encontramos ese registro.');if(imeiUsado(a,{...patch,id}))throw new Error('Ese IMEI ya está registrado en un plan.');a[i]={...a[i],...patch};LS.set('tc_seguros',a)},
+    async delSeguro(id){LS.set('tc_seguros',LS.get('tc_seguros',[]).filter(x=>x.id!==id))},
     async seguros(uid){const a=LS.get('tc_seguros',[]);return uid?a.filter(x=>x.uid===uid):a},
     async updSeguro(id,patch){const a=LS.get('tc_seguros',[]),i=a.findIndex(x=>x.id===id);if(i>=0){a[i]={...a[i],...patch};LS.set('tc_seguros',a)}},
     async register(nombre,email,pass,tel){email=email.trim().toLowerCase();const us=LS.get('tc_users',{});if(us[email])throw new Error('Ya existe una cuenta con ese email.');us[email]={nombre,email,tel,h:await sha(pass),creado:Date.now()};LS.set('tc_users',us);setSession(email)},
@@ -545,6 +550,8 @@ async function fbBackend(){
     addSeguro:wrap(async r=>{const{id,...x}=r;await F.setDoc(F.doc(db,'seguros',id),x)}),
     seguros:wrap(async uid=>{const c=F.collection(db,'seguros');const s=await F.getDocs(uid?F.query(c,F.where('uid','==',uid)):c);return s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.creado||0)-(a.creado||0))}),
     updSeguro:wrap(async(id,patch)=>F.updateDoc(F.doc(db,'seguros',id),patch)),
+    editSeguro:wrap(async(id,patch)=>F.updateDoc(F.doc(db,'seguros',id),patch)),
+    delSeguro:wrap(async id=>F.deleteDoc(F.doc(db,'seguros',id))),
     register:wrap(async(nombre,email,pass,tel)=>{const c=await A.createUserWithEmailAndPassword(auth,email.trim(),pass);await A.updateProfile(c.user,{displayName:nombre});await F.setDoc(F.doc(db,'usuarios',c.user.uid),{nombre,email:c.user.email,tel,creado:Date.now()});api.user=await mk(c.user);ls.forEach(f=>f(api.user))}),
     login:wrap(async(email,pass)=>{await A.signInWithEmailAndPassword(auth,email.trim(),pass)}),
     google:wrap(async()=>{await A.signInWithPopup(auth,new A.GoogleAuthProvider())}),
@@ -584,13 +591,38 @@ function renderShop(v){
   if(cat==='seguro'&&BE.user)loadMine();else $('#mine').innerHTML='';
 }
 async function loadMine(){
-  try{const a=await BE.seguros(BE.user.uid);if(view()!=='seguro')return;
-    $('#mine').innerHTML=a.length?`<h2 style="font-size:24px">Mis seguros</h2><div class="mine">${a.map(r=>{const n=r.cuotas||0;
-      const rec=r.estado==='activo'?`<a class="btn wa sm" href="${esc(waTo(r.adminTel||CONFIG.admins[0].tel,`Hola ${r.adminNombre||CONFIG.admins[0].nombre} quiero hacer un reclamo del seguro ${r.plan} para mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Hacer un reclamo</a>`:'';
-      return`<div class="ms"><div class="row" style="justify-content:space-between"><h3>${esc(r.plan)}</h3>${r.estado==='activo'?'<span class="st ok">Activo</span>':'<span class="st pe">Pendiente de activación</span>'}</div>
+  try{const a=await BE.seguros(BE.user.uid);S.mine=a;if(view()!=='seguro')return;
+    $('#mine').innerHTML=a.length?`<h2 style="font-size:24px">Mis seguros</h2><div class="mine">${a.map(r=>{const n=r.cuotas||0,id=esc(r.id),tel=r.adminTel||CONFIG.admins[0].tel,nom=r.adminNombre||CONFIG.admins[0].nombre;
+      let acts='';
+      if(r.estado==='activo')acts=`<a class="btn wa sm" href="${esc(waTo(tel,`Hola ${nom} quiero hacer un reclamo del seguro ${r.plan} para mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Hacer un reclamo</a>
+        <button class="btn ${S.segBaja===r.id?'bad':'ghost'} sm" data-act="segbaja" data-id="${id}">${S.segBaja===r.id?'¿Confirmás la baja?':'Solicitar la baja'}</button>`;
+      else if(r.estado==='baja_solicitada')acts=`<a class="btn wa sm" href="${esc(waTo(tel,`Hola ${nom} solicité la baja del seguro ${r.plan} de mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Avisar por WhatsApp</a>
+        <button class="btn ghost sm" data-act="segnobaja" data-id="${id}">Cancelar la solicitud</button>`;
+      else if(r.estado!=='baja')acts=`<button class="btn acc sm" data-act="segpagar" data-id="${id}">Ver datos de pago</button><button class="btn ghost sm" data-act="segmod" data-id="${id}">Modificar</button>
+        <button class="btn ${S.segDel===r.id?'bad':'ghost'} sm" data-act="segdel" data-id="${id}">${S.segDel===r.id?'¿Borrar el registro?':'Borrar'}</button>`;
+      const nota=r.estado==='baja_solicitada'?'Recibimos tu pedido de baja. Te vamos a contactar para confirmarla.':r.estado==='baja'?'Este seguro ya no está vigente.':r.estado==='activo'?'':`Pagá por Mercado Pago al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activarlo.`;
+      return`<div class="ms${r.estado==='baja'?' off':''}"><div class="row" style="justify-content:space-between"><h3>${esc(r.plan)}</h3>${estTxt(r)}</div>
       <div>${esc(r.equipo)}${r.anio?` · lanzado en ${esc(r.anio)}`:''}</div><div class="imei">IMEI 1: ${esc(r.imei1)}<br>IMEI 2: ${esc(r.imei2)}</div>
-      <div>Valor mensual: <b>${fmt(r.precio)}</b></div><div>Cuotas pagas: <b>${n}</b></div>${r.estado!=='activo'?`<div class="sp">Pagá por Mercado Pago al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activarlo.</div>`:''}${rec?`<div style="margin-top:6px">${rec}</div>`:''}</div>`}).join('')}</div>`:''}
+      <div>Valor mensual: <b>${fmt(r.precio)}</b></div>${r.estado!=='pendiente'?`<div>Cuotas pagas: <b>${n}</b></div>`:''}${nota?`<div class="sp">${nota}</div>`:''}${acts?`<div class="row" style="margin-top:6px;gap:8px">${acts}</div>`:''}</div>`}).join('')}</div>`:''}
   catch(e){$('#mine').innerHTML=''}
+}
+function mpHtml(r,titulo){const msg=`Hola ${r.adminNombre} te paso el comprobante del pago del ${r.plan} (${fmt(r.precio)})\nTeléfono: ${r.equipo} (${r.anio})\nIMEI 1: ${r.imei1}\nIMEI 2: ${r.imei2}`;
+  return`${titulo?`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>${titulo}</h3><p class="sp">${esc(r.equipo)} · lanzado en ${esc(r.anio)}</p></div>`:''}
+    <div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
+    <div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>
+    <a class="btn mpbtn" href="${esc(MP_URL)}" data-act="mpapp" rel="noopener">Abrir la app de Mercado Pago</a>
+    <p class="sp" style="margin:14px 0 8px">Transferí <b>${fmt(r.precio)}</b> al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activar el plan.</p>
+    <a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a></div>`}
+function editSeg(r){
+  const plan=S.prods.find(x=>x.id===r.planId)||S.prods.find(x=>x.cat==='seguro');if(!plan)return toast('El plan ya no está disponible.');
+  openProd(plan.id);S.segEdit=r.id;S.segFoto=safeImg(r.foto)||null;
+  let marca,mod,otro='';
+  if(MODELOS[r.equipo]){marca=marcaDe(r.equipo);mod=r.equipo}
+  else{marca=SEG_MARCAS.find(m=>r.equipo.startsWith(m+' '))||'Otra';mod='__otro';otro=marca==='Otra'?r.equipo:r.equipo.slice(marca.length+1)}
+  $('#segmar').value=marca;fillMods();if(marca!=='Otra')$('#segmod').value=mod;$('#segot').value=otro;$('#segy').value=String(r.anio||'');
+  const f=$('#segf');f.querySelector('h3').textContent='Modificar mi registro';f.querySelector('[type=submit]').textContent='Guardar cambios';
+  f.imei1.value=r.imei1;f.imei2.value=r.imei2;renderSFoto();updCot();
+  setTimeout(()=>f.scrollIntoView({block:'start'}),60);
 }
 function renderFilters(cat){
   const all=S.prods.filter(p=>p.cat===cat&&p.disponible!==false);
@@ -663,7 +695,7 @@ function updCot(){const c=$('#segcot');if(!c)return;segVis();const eq=segEquipo(
 function renderSFoto(){const e=$('#sprev');if(e)e.innerHTML=S.segFoto?`<div style="width:120px;height:120px"><img src="${esc(S.segFoto)}" alt="Foto de los IMEI"><button type="button" data-act="rmsfoto" aria-label="Quitar foto">×</button></div>`:''}
 async function setSFoto(f){if(!f||!f.type?.startsWith('image/'))return;try{S.segFoto=await compress(f,1280,.8);renderSFoto();const er=$('#serr');if(er)er.textContent=''}catch(e){toast(e.message)}}
 function openProd(id){
-  S.segFoto=null;
+  S.segFoto=null;S.segEdit=null;
   const p=S.prods.find(x=>x.id===id);if(!p)return;
   const fotos=(p.fotos||[]).filter(safeImg);
   const gal=fotos.length?fotos.map(f=>`<div><img src="${esc(f)}" alt=""></div>`).join(''):`<div>${p.cat==='seguro'?SHIELD:PHONE}</div>`;
@@ -727,7 +759,7 @@ function renderAdmin(){
   <div class="panel"><h2>Tasas de financiación</h2><p class="sub">Recargo total sobre el precio para cada cantidad de cuotas. El cliente ve el valor de cada cuota y el total.</p>
    <label style="max-width:360px;margin-bottom:16px">Nombre de la tienda<input id="tname" value="${esc(S.draft.tienda)}"></label>
    <div class="tasas" id="tasas"></div><div class="row" style="margin-top:14px"><button class="btn acc" data-act="savet">Guardar tasas</button><span class="sub" style="margin:0" id="tmsg"></span></div></div>
-  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Cuando llegue el pago a Mercado Pago (alias ${esc(MP_ALIAS)}), activá el plan y sumá las cuotas pagas.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
+  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Cuando llegue el pago a Mercado Pago (alias ${esc(MP_ALIAS)}), activá el plan y sumá las cuotas pagas. Si un cliente pide la baja, aparece acá para que la confirmes.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
   <div class="panel"><h2>Clientes registrados</h2><div id="clist"><p class="sub">Cargando…</p></div></div>`;
   S.fotos=[...(ed?.fotos||[])].filter(safeImg);renderFotos();renderPList();renderTasas();loadSegs();loadClients();
 }
@@ -735,7 +767,7 @@ async function loadSegs(){
   try{const a=await BE.seguros(null);S.segs=a;if(!$('#slist'))return;
     $('#slist').innerHTML=a.length?`<table class="stack"><thead><tr><th>Cliente</th><th>Plan</th><th>Teléfono e IMEI</th><th>Foto IMEI</th><th>Estado</th><th>Cuotas pagas</th></tr></thead><tbody>${a.map(r=>`<tr><td><b>${esc(r.nombre)}</b><br><span class="sp">${esc(r.email)}</span></td><td>${esc(r.plan)}<br><span class="sp">${fmt(r.precio)} /mes</span></td><td>${esc(r.equipo)}${r.anio?` (${esc(r.anio)})`:''}<br><span class="imei sp">${esc(r.imei1)}<br>${esc(r.imei2)}</span></td>
     <td>${safeImg(r.foto)?`<button class="fbtn" data-act="verfoto" data-id="${esc(r.id)}" aria-label="Ver foto de los IMEI"><img src="${esc(r.foto)}" alt=""></button>`:'<span class="sp">Sin foto</span>'}</td>
-    <td>${r.estado==='activo'?'<span class="st ok">Activo</span>':`<button class="btn acc sm" data-act="segact" data-id="${esc(r.id)}">Activar</button>`}</td>
+    <td>${r.estado==='pendiente'||!r.estado?`<button class="btn acc sm" data-act="segact" data-id="${esc(r.id)}">Activar</button>`:r.estado==='baja_solicitada'?`${estTxt(r)}<br><button class="btn bad sm" style="margin-top:6px" data-act="segokbaja" data-id="${esc(r.id)}">Confirmar baja</button>`:estTxt(r)}</td>
     <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="segc" data-v="-1" data-id="${esc(r.id)}" aria-label="Restar cuota">−</button><b style="min-width:20px;text-align:center">${r.cuotas||0}</b><button class="btn ghost sm" data-act="segc" data-v="1" data-id="${esc(r.id)}" aria-label="Sumar cuota">+</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="sub">Todavía nadie registró un teléfono en un plan.</p>'}
   catch(e){if($('#slist'))$('#slist').innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
@@ -795,6 +827,13 @@ document.addEventListener('click',async ev=>{
   else if(a==='segact'){t.disabled=true;await BE.updSeguro(id,{estado:'activo'});await loadSegs();toast('Plan activado')}
   else if(a==='segc'){const all=await BE.seguros(null),r=all.find(x=>x.id===id);if(!r)return;const n=Math.max(0,(r.cuotas||0)+(+v));t.disabled=true;await BE.updSeguro(id,{cuotas:n});await loadSegs()}
   else if(a==='rmfoto'){S.fotos.splice(+v,1);renderFotos()}
+  else if(a==='segpagar'){const r=(S.mine||[]).find(x=>x.id===id);if(r)openModal(`<h2 style="font-size:24px;padding-right:44px;margin-bottom:14px">Datos de pago</h2>${mpHtml(r)}`,true)}
+  else if(a==='segmod'){const r=(S.mine||[]).find(x=>x.id===id);if(r)editSeg(r)}
+  else if(a==='segdel'){if(S.segDel!==id){S.segDel=id;S.segBaja=null;loadMine();return}const r=(await BE.seguros(BE.user.uid)).find(x=>x.id===id);S.segDel=null;
+    if(r&&r.estado!=='pendiente'){toast('Ya no se puede borrar: el plan fue activado.');return loadMine()}await BE.delSeguro(id);toast('Registro borrado');loadMine()}
+  else if(a==='segbaja'){if(S.segBaja!==id){S.segBaja=id;S.segDel=null;loadMine();return}S.segBaja=null;await BE.updSeguro(id,{estado:'baja_solicitada',bajaPedida:Date.now()});toast('Pedimos la baja de tu seguro');loadMine()}
+  else if(a==='segnobaja'){await BE.updSeguro(id,{estado:'activo',bajaPedida:null});toast('Cancelaste la solicitud de baja');loadMine()}
+  else if(a==='segokbaja'){t.disabled=true;await BE.updSeguro(id,{estado:'baja',bajaFecha:Date.now()});await loadSegs();toast('Seguro dado de baja')}
   else if(a==='copalias'){try{await navigator.clipboard.writeText(MP_ALIAS);toast('Alias copiado: '+MP_ALIAS)}catch{toast('Alias: '+MP_ALIAS)}}
   else if(a==='rmsfoto'){S.segFoto=null;renderSFoto()}
   else if(a==='verfoto'){const r=(S.segs||[]).find(x=>x.id===id);if(r&&safeImg(r.foto))openModal(`<h2 style="font-size:22px;padding-right:44px">IMEI de ${esc(r.nombre)}</h2><p class="sub" style="margin:6px 0 12px">${esc(r.equipo)} · IMEI 1: ${esc(r.imei1)} · IMEI 2: ${esc(r.imei2)}</p><img src="${esc(r.foto)}" alt="Foto de los IMEI" style="width:100%;border-radius:12px;background:#fff">`)}
@@ -845,16 +884,19 @@ document.addEventListener('submit',async ev=>{
     const anio=segAnio();if(!anio)return er.textContent='Elegí el año en que salió tu teléfono para cotizar el seguro.';
     if(!S.segFoto)return er.textContent='Adjuntá la foto del teléfono mostrando los IMEI.';
     const b=f.querySelector('[type=submit]');b.disabled=true;
+    if(S.segEdit){
+      const actual=(await BE.seguros(BE.user.uid)).find(x=>x.id===S.segEdit);
+      if(!actual||actual.estado!=='pendiente'){b.disabled=false;return er.textContent='Este registro ya no se puede modificar porque el plan fue activado.'}
+      const patch={plan:p.modelo,planId:p.id,precio:segPrecio(anio),anio,equipo,imei1:i1,imei2:i2,foto:S.segFoto};
+      try{await BE.editSeguro(S.segEdit,patch)}catch(e){er.textContent=e.message;b.disabled=false;return}
+      const rr={...actual,...patch};S.segEdit=null;
+      $('#pay').innerHTML=mpHtml(rr,'¡Cambios guardados!');$('#pay').scrollIntoView({behavior:'smooth',block:'start'});
+      if(view()==='seguro')loadMine();return;
+    }
     const r={id:newId(),uid:BE.user.uid,nombre:BE.user.nombre,email:BE.user.email||'',planId:p.id,plan:p.modelo,precio:segPrecio(anio),anio,equipo,imei1:i1,imei2:i2,foto:S.segFoto,estado:'pendiente',cuotas:0,creado:Date.now(),adminNombre:p.adminNombre||CONFIG.admins[0].nombre,adminTel:p.adminTel||CONFIG.admins[0].tel};
     try{await BE.addSeguro(r)}catch(e){er.textContent=e.message;b.disabled=false;return}
-    const msg=`Hola ${r.adminNombre} te paso el comprobante del pago del ${r.plan} (${fmt(r.precio)})\nTeléfono: ${equipo} (${anio})\nIMEI 1: ${i1}\nIMEI 2: ${i2}`;
     try{navigator.clipboard?.writeText(MP_ALIAS).catch(()=>{})}catch{}
-    $('#pay').innerHTML=`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>¡Teléfono registrado!</h3><p class="sp">${esc(equipo)} · lanzado en ${anio}</p></div>
-    <div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
-    <div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>
-    <a class="btn mpbtn" href="${esc(MP_URL)}" data-act="mpapp" rel="noopener">Abrir la app de Mercado Pago</a>
-    <p class="sp" style="margin:14px 0 8px">Transferí <b>${fmt(r.precio)}</b> al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activar el plan.</p>
-    <a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a></div>`;
+    $('#pay').innerHTML=mpHtml(r,'¡Teléfono registrado!');
     $('#pay').scrollIntoView({behavior:'smooth',block:'start'});
     if(view()==='seguro')loadMine();
     return;
@@ -877,7 +919,7 @@ document.addEventListener('submit',async ev=>{
 });
 $('#x').onclick=closeModal;$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeModal()});
-window.addEventListener('hashchange',()=>{S.del=null;if(!$('#ov').hidden)closeModal();render();window.scrollTo({top:0})});
+window.addEventListener('hashchange',()=>{S.del=null;S.segDel=null;S.segBaja=null;if(!$('#ov').hidden)closeModal();render();window.scrollTo({top:0})});
 
 async function onAuth(u){
   S.set=await BE.settings();S.draft=null;S.edit=null;
