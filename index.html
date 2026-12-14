@@ -323,6 +323,12 @@ footer .cp{grid-column:1/-1;border-top:1px solid #ffffff14;padding-top:18px;font
 .af{display:grid;gap:12px}.or{text-align:center;color:var(--mut);font-size:14px;margin:14px 0}
 .gbtn{width:100%;background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
 .err{color:var(--bad);font-size:14px;margin:0;min-height:1em}
+.cot{background:var(--soft);border-radius:12px;padding:12px 14px}.cot>div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.cot b{font-family:Sora,sans-serif;font-size:20px}
+.okreg{text-align:center;padding:8px 0 16px}.okreg h3{font-size:22px;margin:10px 0 4px}.okic{width:64px;height:64px;border-radius:50%;background:var(--teal);margin:0 auto;display:grid;place-items:center;box-shadow:0 0 0 8px #0fa59626}.okic svg{width:34px;height:34px}
+.mpbox{border:1.5px solid #009ee355;background:light-dark(#f0f9ff,#08202b);border-radius:16px;padding:18px;text-align:center}
+.mpamt{font-family:Sora,sans-serif;font-size:36px;font-weight:700;margin:4px 0 0}
+.alias{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:12px}.alias span{color:var(--mut);font-size:14px}.alias b{font-family:ui-monospace,monospace;font-size:17px}
+.btn.mpbtn{background:#009ee3;color:#fff;width:100%}
 .demoadm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:60;font-weight:500;max-width:calc(100% - 32px)}
 </style>
@@ -375,8 +381,42 @@ const SHIELD='<svg viewBox="0 0 60 70" aria-hidden="true"><defs></defs><path d="
 const WAI='<svg class="wai" aria-hidden="true"><use href="#wa"/></svg>';
 const pic=p=>safeImg(p.fotos?.[0])?`<img src="${esc(p.fotos[0])}" alt="" loading="lazy">`:(p.cat==='seguro'?SHIELD:PHONE);
 
-const MIN_ROBO=3;
-const cubreRobo=p=>p.robo??/robo|hurto/i.test(p.desc||'');
+/* ---------- Seguro de pantalla, pin de carga y tapa trasera ----------
+   El valor mensual sale del año de lanzamiento del teléfono. */
+const SEG_TARIFAS=[{hasta:2022,precio:10000,txt:'Lanzados hasta 2022'},{hasta:2024,precio:15000,txt:'Lanzados en 2023 y 2024'},{hasta:9999,precio:20000,txt:'Lanzados de 2025 en adelante'}];
+const segPrecio=anio=>(SEG_TARIFAS.find(t=>anio<=t.hasta)||SEG_TARIFAS[SEG_TARIFAS.length-1]).precio;
+const SEG_MIN=SEG_TARIFAS[0].precio;
+const MP_ALIAS='nsalazar.mp',MP_URL='https://www.mercadopago.com.ar/';
+/* Año de lanzamiento de cada modelo. Para sumar uno: 'Nombre del modelo':año */
+const MODELOS=(()=>{const o={},add=(y,l)=>l.split(',').forEach(n=>o[n.trim()]=y);
+  add(2016,'iPhone 7,iPhone 7 Plus');add(2017,'iPhone 8,iPhone 8 Plus,iPhone X');add(2018,'iPhone XR,iPhone XS,iPhone XS Max');
+  add(2019,'iPhone 11,iPhone 11 Pro,iPhone 11 Pro Max');add(2020,'iPhone SE (2da generación),iPhone 12 mini,iPhone 12,iPhone 12 Pro,iPhone 12 Pro Max');
+  add(2021,'iPhone 13 mini,iPhone 13,iPhone 13 Pro,iPhone 13 Pro Max');add(2022,'iPhone SE (3ra generación),iPhone 14,iPhone 14 Plus,iPhone 14 Pro,iPhone 14 Pro Max');
+  add(2023,'iPhone 15,iPhone 15 Plus,iPhone 15 Pro,iPhone 15 Pro Max');add(2024,'iPhone 16,iPhone 16 Plus,iPhone 16 Pro,iPhone 16 Pro Max');
+  add(2025,'iPhone 16e,iPhone 17,iPhone Air,iPhone 17 Pro,iPhone 17 Pro Max');add(2026,'iPhone 17e,iPhone 18 Pro,iPhone 18 Pro Max');
+  add(2019,'Samsung Galaxy A10,Samsung Galaxy A20,Samsung Galaxy A30,Samsung Galaxy A50,Samsung Galaxy A51,Samsung Galaxy S10,Samsung Galaxy Note 10');
+  add(2020,'Samsung Galaxy A01,Samsung Galaxy A11,Samsung Galaxy A21s,Samsung Galaxy A31,Samsung Galaxy A71,Samsung Galaxy A12,Samsung Galaxy S20,Samsung Galaxy S20 FE,Samsung Galaxy Note 20');
+  add(2021,'Samsung Galaxy A02,Samsung Galaxy A22,Samsung Galaxy A32,Samsung Galaxy A52,Samsung Galaxy A72,Samsung Galaxy S21,Samsung Galaxy S21 Ultra,Samsung Galaxy Z Flip3,Samsung Galaxy Z Fold3');
+  add(2022,'Samsung Galaxy A03,Samsung Galaxy A04,Samsung Galaxy A13,Samsung Galaxy A23,Samsung Galaxy A33,Samsung Galaxy A53,Samsung Galaxy A73,Samsung Galaxy S21 FE,Samsung Galaxy S22,Samsung Galaxy S22 Ultra,Samsung Galaxy Z Flip4,Samsung Galaxy Z Fold4');
+  add(2023,'Samsung Galaxy A05,Samsung Galaxy A05s,Samsung Galaxy A14,Samsung Galaxy A15,Samsung Galaxy A24,Samsung Galaxy A25,Samsung Galaxy A34,Samsung Galaxy A54,Samsung Galaxy S23,Samsung Galaxy S23 Ultra,Samsung Galaxy S23 FE,Samsung Galaxy Z Flip5,Samsung Galaxy Z Fold5');
+  add(2024,'Samsung Galaxy A06,Samsung Galaxy A16,Samsung Galaxy A35,Samsung Galaxy A55,Samsung Galaxy S24,Samsung Galaxy S24 Ultra,Samsung Galaxy S24 FE,Samsung Galaxy Z Flip6,Samsung Galaxy Z Fold6');
+  add(2025,'Samsung Galaxy A07,Samsung Galaxy A17,Samsung Galaxy A26,Samsung Galaxy A36,Samsung Galaxy A56,Samsung Galaxy S25,Samsung Galaxy S25 Ultra,Samsung Galaxy S25 Edge,Samsung Galaxy S25 FE,Samsung Galaxy Z Flip7,Samsung Galaxy Z Fold7');
+  add(2026,'Samsung Galaxy S26,Samsung Galaxy S26 Ultra');
+  add(2020,'Motorola Moto G8,Motorola Moto G9,Motorola Moto G9 Plus,Motorola Moto E7');
+  add(2021,'Motorola Moto G10,Motorola Moto G20,Motorola Moto G30,Motorola Moto G60,Motorola Moto G31,Motorola Moto G41,Motorola Moto G51,Motorola Moto G71,Motorola Moto G200,Motorola Moto E20,Motorola Moto E40');
+  add(2022,'Motorola Moto G22,Motorola Moto G32,Motorola Moto G42,Motorola Moto G52,Motorola Moto G62,Motorola Moto G72,Motorola Moto E22,Motorola Moto E32,Motorola Edge 30');
+  add(2023,'Motorola Moto G13,Motorola Moto G14,Motorola Moto G23,Motorola Moto G53,Motorola Moto G54,Motorola Moto G73,Motorola Moto G84,Motorola Moto E13,Motorola Edge 40,Motorola Razr 40');
+  add(2024,'Motorola Moto G04,Motorola Moto G05,Motorola Moto G15,Motorola Moto G24,Motorola Moto G34,Motorola Moto G35,Motorola Moto G55,Motorola Moto G75,Motorola Moto G85,Motorola Moto E14,Motorola Edge 50,Motorola Razr 50');
+  add(2025,'Motorola Moto G06,Motorola Moto G16,Motorola Moto G56,Motorola Moto G86,Motorola Moto E15,Motorola Edge 60,Motorola Razr 60');
+  add(2021,'Xiaomi Redmi Note 10,Xiaomi Redmi Note 10 Pro,Xiaomi Redmi 10,Xiaomi 11T');
+  add(2022,'Xiaomi Redmi Note 11,Xiaomi Redmi Note 11 Pro,Xiaomi Redmi 10C,Xiaomi Redmi 10A,Xiaomi 12T,Xiaomi Poco X4 Pro,Xiaomi Poco M5');
+  add(2023,'Xiaomi Redmi Note 12,Xiaomi Redmi Note 12 Pro,Xiaomi Redmi Note 13,Xiaomi Redmi Note 13 Pro,Xiaomi Redmi 12,Xiaomi Redmi 12C,Xiaomi Redmi 13C,Xiaomi 13T,Xiaomi Poco X5,Xiaomi Poco X5 Pro,Xiaomi Poco F5');
+  add(2024,'Xiaomi Redmi Note 14,Xiaomi Redmi Note 14 Pro,Xiaomi Redmi 13,Xiaomi Redmi 14C,Xiaomi Redmi A3,Xiaomi 14T,Xiaomi Poco X6,Xiaomi Poco X6 Pro,Xiaomi Poco F6');
+  add(2025,'Xiaomi Redmi Note 15,Xiaomi Redmi Note 15 Pro,Xiaomi Redmi 15,Xiaomi Redmi 15C,Xiaomi Redmi A5,Xiaomi 15T,Xiaomi Poco X7,Xiaomi Poco X7 Pro,Xiaomi Poco F7');
+  return o})();
+const normMod=s=>String(s||'').toLowerCase().replace(/^\s*(apple|samsung|motorola|xiaomi)\s+/,'').replace(/[^a-z0-9]/g,'');
+const MOD_IDX=Object.fromEntries(Object.entries(MODELOS).map(([n,y])=>[normMod(n),y]));
+const anioDe=s=>MOD_IDX[normMod(s)]||null;
 function imeiOk(s){if(!/^\d{15}$/.test(s))return false;let t=0;for(let i=0;i<15;i++){let d=+s[i];if(i%2){d*=2;if(d>9)d-=9}t+=d}return t%10===0}
 function waTo(tel,txt){return 'https://wa.me/'+tel+'?text='+encodeURIComponent(txt)}
 function waLink(p){
@@ -404,8 +444,7 @@ function seed(){const a=CONFIG.admins,t=Date.now(),m=(o,i,k)=>({id:newId(),fotos
     m({cat:'accesorio',tipo:'Templado',marca:'Samsung',modelo:'Galaxy A17 9H',precio:7999},6,1),
     m({cat:'accesorio',tipo:'Auriculares',marca:'Xiaomi',modelo:'Redmi Buds 6',color:'Blanco',precio:59999},7,0),
     ...CARGADORES().map((o,i)=>m(o,7.1+i*.1,i)),
-    m({cat:'seguro',modelo:'Plan Básico',precio:9999,robo:false,desc:'Cubre rotura de pantalla.\nUn reclamo por año.\nValor por mes.'},8,0),
-    m({cat:'seguro',modelo:'Plan Total',precio:30000,robo:true,desc:'Cubre rotura, robo y hurto.\nDos reclamos por año.\nValor por mes.'},9,1)
+    m(SEGURO(),8,0)
   ]}
 function IPHONES(){const u=(modelo,alm,bat,color,precio)=>({cat:'celular',marca:'Apple',modelo,alm,bat,color,cond:'Usado',precio,moneda:'USD'}),
   z=(modelo,alm,color,precio)=>({cat:'celular',marca:'Apple',modelo,alm,color,cond:'Sellado',precio,moneda:'USD',desc:'Equipo sellado en caja.'});
@@ -422,6 +461,7 @@ function IPHONES(){const u=(modelo,alm,bat,color,precio)=>({cat:'celular',marca:
   u('iPhone 14 Pro','256 GB',100,'Gold',550),
   u('iPhone 13 Pro','1 TB',86,'Sierra Blue',530)
 ]}
+function SEGURO(){return{cat:'seguro',modelo:'Seguro de pantalla, pin de carga y tapa trasera',precio:SEG_MIN,desc:'Cubre la rotura de la pantalla, el pin de carga y la tapa trasera.\nEl valor mensual depende del año de lanzamiento de tu teléfono.'}}
 function CARGADORES(){return[
   {cat:'accesorio',tipo:'Cargador original',marca:'Apple',modelo:'20W USB-C',color:'Blanco',precio:70000,desc:'Cargador original de Apple. Mantiene la garantía del equipo.'},
   {cat:'accesorio',tipo:'Cargador certificado',marca:'Apple',modelo:'20W USB-C',color:'Blanco',precio:35000}
@@ -433,7 +473,7 @@ function demoBackend(){
   const setSession=k=>{LS.set('tc_session',k);api.user=sessionUser();emit()};
   const sessionUser=()=>{const s=LS.get('tc_session',null);if(!s)return null;if(String(s).startsWith('admin:')){const a=CONFIG.admins[+s.slice(6)];return a?{uid:s,nombre:a.nombre,email:a.email||s,admin:a}:null}const u=LS.get('tc_users',{})[s];return u?mk(u):null};
   Object.assign(api,{
-    async init(){if(!LS.get('tc_seeded',0)){LS.set('tc_products',seed());LS.set('tc_seeded',5)}
+    async init(){if(!LS.get('tc_seeded',0)){LS.set('tc_products',seed());LS.set('tc_seeded',6)}
       else if(LS.get('tc_seeded',0)===3){const ad=CONFIG.admins,a=LS.get('tc_products',[]).filter(p=>!((p.marca==='Samsung'&&p.modelo==='25W USB-C')||(p.marca==='Genérico'&&p.modelo==='20W USB-C')));
         CARGADORES().forEach((o,i)=>a.push({id:newId(),fotos:[],disponible:true,alm:'',ram:'',cond:'',adminNombre:ad[i%ad.length].nombre,adminTel:ad[i%ad.length].tel,creado:Date.now()-9000-i,...o}));LS.set('tc_products',a);LS.set('tc_seeded',4)}
       else if(LS.get('tc_seeded',0)<3){const a=LS.get('tc_products',[]),v=LS.get('tc_seeded',0);
@@ -443,6 +483,9 @@ function demoBackend(){
         LS.set('tc_products',a);LS.set('tc_seeded',4)}
       if(LS.get('tc_seeded',0)===4){const ad=CONFIG.admins,a=LS.get('tc_products',[]),t=Date.now();
         a.unshift(...IPHONES().map((o,i)=>({id:newId(),fotos:[],disponible:true,desc:'',ram:'',tipo:'',adminNombre:ad[0].nombre,adminTel:ad[0].tel,creado:t-i,...o})));LS.set('tc_products',a);LS.set('tc_seeded',5)}
+      if(LS.get('tc_seeded',0)===5){const ad=CONFIG.admins,a=LS.get('tc_products',[]).filter(p=>!(p.cat==='seguro'&&(p.modelo==='Plan Básico'||p.modelo==='Plan Total')));
+        if(!a.some(p=>p.cat==='seguro'))a.push({id:newId(),fotos:[],disponible:true,marca:'',alm:'',ram:'',color:'',cond:'',tipo:'',adminNombre:ad[0].nombre,adminTel:ad[0].tel,creado:Date.now()-8000,...SEGURO()});
+        LS.set('tc_products',a);LS.set('tc_seeded',6)}
       api.user=sessionUser()},
     async products(){return LS.get('tc_products',[])},
     async saveProduct(p){const a=LS.get('tc_products',[]),i=a.findIndex(x=>x.id===p.id);if(i>=0)a[i]=p;else a.unshift(p);LS.set('tc_products',a)},
@@ -528,18 +571,13 @@ function renderShop(v){
   renderGrid(cat);
   if(cat==='seguro'&&BE.user)loadMine();else $('#mine').innerHTML='';
 }
-function roboTxt(r){
-  if(!r.robo)return'<span class="st no">El plan no cubre robo ni hurto</span>';
-  if(r.estado==='activo'&&r.cuotas>=MIN_ROBO)return'<span class="st ok">Reclamos por robo y hurto habilitados</span>';
-  return`<span class="st pe">Robo y hurto: faltan ${Math.max(0,MIN_ROBO-(r.cuotas||0))} ${MIN_ROBO-(r.cuotas||0)===1?'cuota':'cuotas'} pagas</span>`;
-}
 async function loadMine(){
   try{const a=await BE.seguros(BE.user.uid);if(view()!=='seguro')return;
     $('#mine').innerHTML=a.length?`<h2 style="font-size:24px">Mis seguros</h2><div class="mine">${a.map(r=>{const n=r.cuotas||0;
       const rec=r.estado==='activo'?`<a class="btn wa sm" href="${esc(waTo(r.adminTel||CONFIG.admins[0].tel,`Hola ${r.adminNombre||CONFIG.admins[0].nombre} quiero hacer un reclamo del seguro ${r.plan} para mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Hacer un reclamo</a>`:'';
       return`<div class="ms"><div class="row" style="justify-content:space-between"><h3>${esc(r.plan)}</h3>${r.estado==='activo'?'<span class="st ok">Activo</span>':'<span class="st pe">Pendiente de activación</span>'}</div>
-      <div>${esc(r.equipo)}</div><div class="imei">IMEI 1: ${esc(r.imei1)}<br>IMEI 2: ${esc(r.imei2)}</div>
-      <div>Cuotas pagas: <b>${n}</b></div>${r.robo?`<div class="prog" aria-hidden="true"><i style="width:${Math.min(100,n/MIN_ROBO*100)}%"></i></div>`:''}<div>${roboTxt(r)}</div>${rec?`<div style="margin-top:6px">${rec}</div>`:''}</div>`}).join('')}</div>`:''}
+      <div>${esc(r.equipo)}${r.anio?` · lanzado en ${esc(r.anio)}`:''}</div><div class="imei">IMEI 1: ${esc(r.imei1)}<br>IMEI 2: ${esc(r.imei2)}</div>
+      <div>Valor mensual: <b>${fmt(r.precio)}</b></div><div>Cuotas pagas: <b>${n}</b></div>${r.estado!=='activo'?`<div class="sp">Pagá por Mercado Pago al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activarlo.</div>`:''}${rec?`<div style="margin-top:6px">${rec}</div>`:''}</div>`}).join('')}</div>`:''}
   catch(e){$('#mine').innerHTML=''}
 }
 function renderFilters(cat){
@@ -563,9 +601,9 @@ function renderGrid(cat){
   const visa=S.set.tasas.find(t=>t.id==='visa')||S.set.tasas[0];
   const maxF=visa&&visa.filas.length?visa.filas.reduce((a,b)=>b.c>a.c?b:a):null;
   $('#grid').innerHTML=list.map(p=>{
-    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?(cubreRobo(p)?'<p class="cuota">Cubre robo y hurto</p>':''):BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmtP(p,cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
+    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?'<p class="cuota">Según el año de tu teléfono</p>':BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmtP(p,cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
     const tag=p.cat==='celular'&&p.cond?`<span class="tag${p.cond!=='Nuevo'&&p.cond!=='Sellado'?' re':''}">${esc(p.cond)}</span>`:p.cat==='accesorio'?`<span class="tag">${esc(p.tipo)}</span>`:'';
-    return`<article class="card"><div class="ph" data-act="ver" data-id="${esc(p.id)}">${pic(p)}</div><div class="cb">${tag}<h3 data-act="ver" data-id="${esc(p.id)}">${esc(titulo(p))}</h3>${specs(p)?`<p class="sp">${esc(specs(p))}</p>`:''}<p class="price">${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${cq}<div class="acts"><button class="btn ghost sm" data-act="ver" data-id="${esc(p.id)}">${p.cat==='seguro'?'Contratar':BE.user?'Ver cuotas':'Ver más'}</button><a class="btn wa sm" href="${esc(waLink(p))}" target="_blank" rel="noopener">${WAI}Consultar</a></div></div></article>`}).join('');
+    return`<article class="card"><div class="ph" data-act="ver" data-id="${esc(p.id)}">${pic(p)}</div><div class="cb">${tag}<h3 data-act="ver" data-id="${esc(p.id)}">${esc(titulo(p))}</h3>${specs(p)?`<p class="sp">${esc(specs(p))}</p>`:''}<p class="price">${p.cat==='seguro'?'<span class="sp">Desde </span>':''}${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${cq}<div class="acts"><button class="btn ghost sm" data-act="ver" data-id="${esc(p.id)}">${p.cat==='seguro'?'Contratar':BE.user?'Ver cuotas':'Ver más'}</button><a class="btn wa sm" href="${esc(waLink(p))}" target="_blank" rel="noopener">${WAI}Consultar</a></div></div></article>`}).join('');
 }
 
 /* ---------- Modal ---------- */
@@ -573,15 +611,20 @@ function openModal(html,small){$('#mc').innerHTML=html;$('#box').className=small
 function closeModal(){$('#ov').hidden=true;document.body.style.overflow='';S.pending=null}
 
 const lock=(p,t,d)=>`<div class="lockbox"><p><b>${t}</b><br>${d}</p><div class="row" style="justify-content:center"><button class="btn acc" data-act="reg" data-id="${esc(p.id)}">Crear cuenta</button><button class="btn ghost" data-act="login" data-id="${esc(p.id)}">Ingresar</button></div></div>`;
-function segCond(p){return`<div class="cond"><b>Condiciones del plan</b><ul><li>Para registrar el plan tenés que cargar el <b>IMEI 1 y el IMEI 2</b> del teléfono y adjuntar una <b>foto del teléfono mostrando los IMEI</b>. Los ves marcando <b>*#06#</b> en el teléfono.</li>${cubreRobo(p)?`<li>Los reclamos por <b>robo o hurto</b> solo se pueden hacer con <b>${MIN_ROBO} cuotas pagas o más</b>.</li>`:''}<li>Valor mensual: ${fmt(p.precio)}.</li></ul></div>`}
+function segCond(p){return`<div class="cond"><b>Qué cubre</b><ul><li>Rotura de <b>pantalla</b>, <b>pin de carga</b> y <b>tapa trasera</b>.</li></ul>
+  <b>Valor mensual según el año de tu teléfono</b><div class="gext" style="margin:8px 0 10px">${SEG_TARIFAS.map(t=>`<div><span>${t.txt}</span><b>${fmt(t.precio)}</b></div>`).join('')}</div>
+  <b>Para registrarlo</b><ul><li>Cargá el <b>IMEI 1 y el IMEI 2</b> y una <b>foto del teléfono mostrando los IMEI</b>. Los ves marcando <b>*#06#</b>.</li><li>El pago se hace por <b>Mercado Pago</b> y el plan se activa cuando confirmamos el pago.</li></ul></div>`}
 function segHtml(p){
   if(!BE.user)return segCond(p)+lock(p,'Registrá tu teléfono','Creá tu cuenta o ingresá para registrar tu teléfono en este plan.');
   return segCond(p)+`<form id="segf" class="af" data-id="${esc(p.id)}" novalidate style="margin-top:16px"><h3>Registrar mi teléfono</h3>
-  <label>Marca y modelo del teléfono<input name="equipo" placeholder="Samsung Galaxy A17" required></label>
+  <label>Marca y modelo del teléfono<input name="equipo" id="segeq" list="segmods" placeholder="Escribí y elegí: iPhone 13, Galaxy A54…" autocomplete="off" required></label>
+  <datalist id="segmods">${Object.keys(MODELOS).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <label id="segyl" hidden>¿En qué año salió tu teléfono?<select name="anio" id="segy"><option value="">Elegí el año</option>${Array.from({length:new Date().getFullYear()-2014},(_,i)=>new Date().getFullYear()-i).map(y=>`<option>${y}</option>`).join('')}<option value="2014">2014 o antes</option></select></label>
+  <div id="segcot" class="cot" hidden></div>
   <label>IMEI 1<input name="imei1" inputmode="numeric" maxlength="15" placeholder="15 dígitos" autocomplete="off" required></label>
   <label>IMEI 2<input name="imei2" inputmode="numeric" maxlength="15" placeholder="15 dígitos" autocomplete="off" required></label>
   <div class="drop" id="sdrop"><b>Foto del teléfono mostrando los IMEI (obligatoria)</b><span>Marcá *#06# en el teléfono y sacale una foto a la pantalla con los dos IMEI, o una captura. Tienen que leerse bien los números.</span><label class="btn ghost sm" style="margin-top:8px;color:var(--ink)">Subir foto<input type="file" id="sfile" accept="image/*" hidden></label><div class="fotos" id="sprev"></div></div>
-  <p class="err" id="serr"></p><button class="btn acc" type="submit">Registrar plan</button></form>`;
+  <p class="err" id="serr"></p><button class="btn acc" type="submit">Registrar y pagar</button></form>`;
 }
 function payHtml(p){
   if(p.cat==='seguro')return segHtml(p);
@@ -592,6 +635,10 @@ function payHtml(p){
   <div id="rows">${rows||`<p class="sub">Las cuotas con ${esc(m.nombre)} se informan por WhatsApp.</p>`}</div>
   <p class="sub" style="font-size:13px;margin:8px 0 0">Precio de lista ${fmtP(p,p.precio)}. Los montos en cuotas incluyen el recargo de la tarjeta.</p>`;
 }
+function segAnio(){const eq=$('#segeq');if(!eq)return null;const auto=anioDe(eq.value);const yl=$('#segyl');if(yl)yl.hidden=!!auto||!eq.value.trim();return auto||(+($('#segy')?.value)||null)}
+function updCot(){const c=$('#segcot');if(!c)return;const eq=$('#segeq').value.trim(),y=segAnio(),auto=anioDe(eq);
+  if(!eq||!y){c.hidden=!eq;c.innerHTML=eq?'<span class="sp">No encontramos ese modelo en la lista. Elegí el año en que salió y lo cotizamos.</span>':'';return}
+  c.hidden=false;c.innerHTML=`<div><span class="sp">${auto?`${esc(eq)} · lanzado en ${y}`:`Teléfono del ${y}`}</span><b>${fmt(segPrecio(y))} <span class="sp">por mes</span></b></div>`}
 function renderSFoto(){const e=$('#sprev');if(e)e.innerHTML=S.segFoto?`<div style="width:120px;height:120px"><img src="${esc(S.segFoto)}" alt="Foto de los IMEI"><button type="button" data-act="rmsfoto" aria-label="Quitar foto">×</button></div>`:''}
 async function setSFoto(f){if(!f||!f.type?.startsWith('image/'))return;try{S.segFoto=await compress(f,1280,.8);renderSFoto();const er=$('#serr');if(er)er.textContent=''}catch(e){toast(e.message)}}
 function openProd(id){
@@ -601,7 +648,7 @@ function openProd(id){
   const gal=fotos.length?fotos.map(f=>`<div><img src="${esc(f)}" alt=""></div>`).join(''):`<div>${p.cat==='seguro'?SHIELD:PHONE}</div>`;
   openModal(`<div class="pd"><div><div class="gal" tabindex="0" aria-label="Fotos">${gal}</div>${fotos.length>1?`<p class="sub" style="font-size:13px;margin-top:6px">Deslizá para ver ${fotos.length} fotos</p>`:''}</div>
   <div><h2>${esc(titulo(p))}</h2>${specs(p)?`<p class="sp" style="margin-top:6px">${esc(specs(p))}${p.cond?' · '+esc(p.cond):''}</p>`:p.cond?`<p class="sp">${esc(p.cond)}</p>`:''}
-  <p class="price">${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${p.desc?`<p class="desc">${esc(p.desc)}</p>`:''}
+  <p class="price">${p.cat==='seguro'?'<span class="sp">Desde </span>':''}${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${p.desc?`<p class="desc">${esc(p.desc)}</p>`:''}
   ${p.cat==='celular'?`<p class="gnote">Garantía de ${GAR_DIAS} días. <a href="#garantia">Ver condiciones</a></p>`:''}
   ${p.cat!=='seguro'?`<p class="gnote">Envíos a todo el país: punto de entrega y costo a coordinar con el vendedor. <a href="#envios">Ver envíos</a></p>`:''}
   ${p.tipo==='Cargador certificado'?`<div class="cond warn"><b>Importante:</b> la garantía del equipo no cubre si el teléfono se carga con un cargador certificado, porque no tiene la misma protección que uno original. <a href="#garantia">Ver garantía</a></div>`:''}
@@ -637,18 +684,18 @@ function renderAdmin(){
    <label>Sección<select name="cat" id="fcat"><option value="celular"${cat==='celular'?' selected':''}>Celulares</option><option value="accesorio"${cat==='accesorio'?' selected':''}>Accesorios</option><option value="seguro"${cat==='seguro'?' selected':''}>Seguro de teléfono</option></select></label>
    <label data-c="accesorio"${vis('accesorio')}>Tipo de accesorio<select name="tipo">${TIPOS.map(t=>`<option${e.tipo===t?' selected':''}>${t}</option>`).join('')}</select></label>
    <label data-c="celular accesorio"${vis('celular accesorio')}>Marca<input name="marca" list="marcas" value="${esc(e.marca||'')}" placeholder="Samsung, Motorola…"></label>
-   <label><span data-l>${cat==='seguro'?'Nombre del plan':'Modelo'}</span><input name="modelo" value="${esc(e.modelo||'')}" placeholder="${cat==='seguro'?'Plan Total':'Galaxy A17'}" required></label>
+   <label><span data-l>${cat==='seguro'?'Nombre del plan':'Modelo'}</span><input name="modelo" value="${esc(e.modelo||'')}" placeholder="${cat==='seguro'?'Seguro de pantalla':'Galaxy A17'}" required></label>
    <label data-c="celular"${vis('celular')}>Almacenamiento<input name="alm" list="alms" value="${esc(e.alm||'')}" placeholder="128 GB"></label>
    <label data-c="celular"${vis('celular')}>Memoria RAM<input name="ram" list="rams" value="${esc(e.ram||'')}" placeholder="8 GB"></label>
    <label data-c="celular accesorio"${vis('celular accesorio')}>Color<input name="color" value="${esc(e.color||'')}"></label>
    <label data-c="celular"${vis('celular')}>Batería % (opcional)<input name="bat" inputmode="numeric" value="${esc(e.bat||'')}" placeholder="89"></label>
    <label data-c="celular"${vis('celular')}>Condición<select name="cond">${['Sellado','Nuevo','Reacondicionado','Usado'].map(c=>`<option${e.cond===c?' selected':''}>${c}</option>`).join('')}</select></label>
-   <label>Moneda<select name="moneda"><option value="ARS"${e.moneda!=='USD'?' selected':''}>Pesos ($)</option><option value="USD"${e.moneda==='USD'?' selected':''}>Dólares (US$)</option></select></label>
+   <label data-c="celular accesorio"${vis('celular accesorio')}>Moneda<select name="moneda"><option value="ARS"${e.moneda!=='USD'?' selected':''}>Pesos ($)</option><option value="USD"${e.moneda==='USD'?' selected':''}>Dólares (US$)</option></select></label>
    <label>Consultas por WhatsApp a<select name="adm">${CONFIG.admins.map(a=>`<option value="${esc(a.tel)}"${(ed?.adminTel||BE.user.admin.tel)===a.tel?' selected':''}>${esc(a.nombre)}</option>`).join('')}</select></label>
-   <label>Precio<input name="precio" inputmode="numeric" value="${e.precio?esc(Number(e.precio).toLocaleString('es-AR')):''}" placeholder="499.999" required></label>
+   <label data-c="celular accesorio"${vis('celular accesorio')}>Precio<input name="precio" inputmode="numeric" value="${e.precio?esc(Number(e.precio).toLocaleString('es-AR')):''}" placeholder="499.999" required></label>
    <label class="full"><span data-d>${cat==='seguro'?'Qué cubre':'Descripción (opcional)'}</span><textarea name="desc" rows="3">${esc(e.desc||'')}</textarea></label>
    <div class="full drop" id="drop"><b>Fotos (hasta 3)</b><span>Arrastrá las imágenes acá, pegalas con Ctrl+V (por ejemplo, "Copiar imagen" desde Google) o elegilas desde tu equipo.</span><label class="btn ghost sm" style="margin-top:8px;color:var(--ink)">Elegir fotos<input type="file" id="ffile" accept="image/*" multiple hidden></label><div class="fotos" id="fprev"></div></div>
-   <label class="chk full" data-c="seguro"${vis('seguro')}><input type="checkbox" name="robo"${(e.robo??(e.cat==='seguro'&&cubreRobo(e)))?' checked':''}> Cubre robo y hurto (reclamo habilitado con ${MIN_ROBO} cuotas pagas o más)</label>
+   <p class="sub full" data-c="seguro"${vis('seguro')} style="margin:0">El valor del seguro se calcula solo según el año del teléfono: ${SEG_TARIFAS.map(t=>t.txt.toLowerCase()+' '+fmt(t.precio)).join(', ')}.</p>
    <label class="chk full"><input type="checkbox" name="disp"${e.disponible!==false?' checked':''}> Disponible (visible para los clientes)</label>
    <p class="err full" id="perr"></p>
    <div class="row full"><button class="btn acc" type="submit">${ed?'Guardar cambios':'Publicar producto'}</button>${ed?'<button class="btn ghost" type="button" data-act="cancel">Cancelar</button>':''}</div>
@@ -659,17 +706,16 @@ function renderAdmin(){
   <div class="panel"><h2>Tasas de financiación</h2><p class="sub">Recargo total sobre el precio para cada cantidad de cuotas. El cliente ve el valor de cada cuota y el total.</p>
    <label style="max-width:360px;margin-bottom:16px">Nombre de la tienda<input id="tname" value="${esc(S.draft.tienda)}"></label>
    <div class="tasas" id="tasas"></div><div class="row" style="margin-top:14px"><button class="btn acc" data-act="savet">Guardar tasas</button><span class="sub" style="margin:0" id="tmsg"></span></div></div>
-  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Activá cada plan cuando el cliente pague y sumá las cuotas pagas. Con ${MIN_ROBO} o más se habilitan los reclamos por robo y hurto.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
+  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Cuando llegue el pago a Mercado Pago (alias ${esc(MP_ALIAS)}), activá el plan y sumá las cuotas pagas.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
   <div class="panel"><h2>Clientes registrados</h2><div id="clist"><p class="sub">Cargando…</p></div></div>`;
   S.fotos=[...(ed?.fotos||[])].filter(safeImg);renderFotos();renderPList();renderTasas();loadSegs();loadClients();
 }
 async function loadSegs(){
   try{const a=await BE.seguros(null);S.segs=a;if(!$('#slist'))return;
-    $('#slist').innerHTML=a.length?`<table class="stack"><thead><tr><th>Cliente</th><th>Plan</th><th>Teléfono e IMEI</th><th>Foto IMEI</th><th>Estado</th><th>Cuotas pagas</th><th>Robo y hurto</th></tr></thead><tbody>${a.map(r=>`<tr><td><b>${esc(r.nombre)}</b><br><span class="sp">${esc(r.email)}</span></td><td>${esc(r.plan)}<br><span class="sp">${fmt(r.precio)} /mes</span></td><td>${esc(r.equipo)}<br><span class="imei sp">${esc(r.imei1)}<br>${esc(r.imei2)}</span></td>
+    $('#slist').innerHTML=a.length?`<table class="stack"><thead><tr><th>Cliente</th><th>Plan</th><th>Teléfono e IMEI</th><th>Foto IMEI</th><th>Estado</th><th>Cuotas pagas</th></tr></thead><tbody>${a.map(r=>`<tr><td><b>${esc(r.nombre)}</b><br><span class="sp">${esc(r.email)}</span></td><td>${esc(r.plan)}<br><span class="sp">${fmt(r.precio)} /mes</span></td><td>${esc(r.equipo)}${r.anio?` (${esc(r.anio)})`:''}<br><span class="imei sp">${esc(r.imei1)}<br>${esc(r.imei2)}</span></td>
     <td>${safeImg(r.foto)?`<button class="fbtn" data-act="verfoto" data-id="${esc(r.id)}" aria-label="Ver foto de los IMEI"><img src="${esc(r.foto)}" alt=""></button>`:'<span class="sp">Sin foto</span>'}</td>
     <td>${r.estado==='activo'?'<span class="st ok">Activo</span>':`<button class="btn acc sm" data-act="segact" data-id="${esc(r.id)}">Activar</button>`}</td>
-    <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="segc" data-v="-1" data-id="${esc(r.id)}" aria-label="Restar cuota">−</button><b style="min-width:20px;text-align:center">${r.cuotas||0}</b><button class="btn ghost sm" data-act="segc" data-v="1" data-id="${esc(r.id)}" aria-label="Sumar cuota">+</button></div></td>
-    <td>${roboTxt(r)}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">Todavía nadie registró un teléfono en un plan.</p>'}
+    <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="segc" data-v="-1" data-id="${esc(r.id)}" aria-label="Restar cuota">−</button><b style="min-width:20px;text-align:center">${r.cuotas||0}</b><button class="btn ghost sm" data-act="segc" data-v="1" data-id="${esc(r.id)}" aria-label="Sumar cuota">+</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="sub">Todavía nadie registró un teléfono en un plan.</p>'}
   catch(e){if($('#slist'))$('#slist').innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
 function renderFotos(){$('#fprev').innerHTML=S.fotos.map((f,i)=>`<div><img src="${esc(f)}" alt="Foto ${i+1}"><button type="button" data-act="rmfoto" data-v="${i}" aria-label="Quitar foto">×</button></div>`).join('')}
@@ -691,14 +737,14 @@ async function loadClients(){
 
 async function saveProduct(form){
   const fd=new FormData(form),cat=fd.get('cat'),err=$('#perr');err.textContent='';
-  const precio=Number(String(fd.get('precio')||'').replace(/[^\d,]/g,'').replace(',','.'));
+  const precio=cat==='seguro'?SEG_MIN:Number(String(fd.get('precio')||'').replace(/[^\d,]/g,'').replace(',','.'));
   const modelo=String(fd.get('modelo')||'').trim();
   if(!modelo){err.textContent=cat==='seguro'?'Poné el nombre del plan.':'Poné el modelo.';return}
   if(cat==='celular'&&!String(fd.get('marca')||'').trim()){err.textContent='Poné la marca.';return}
   if(!(precio>0)){err.textContent='Poné un precio válido.';return}
   const prev=S.edit?S.prods.find(x=>x.id===S.edit):null,g=k=>String(fd.get(k)||'').trim(),a=CONFIG.admins.find(x=>x.tel===g('adm'))||BE.user.admin;
   const bat=cat==='celular'&&g('bat')?Math.min(100,Math.max(1,parseInt(g('bat'),10)||0))||'':'';
-  const p={id:prev?.id||newId(),cat,tipo:cat==='accesorio'?g('tipo'):'',marca:cat==='seguro'?'':g('marca'),modelo,alm:cat==='celular'?g('alm'):'',ram:cat==='celular'?g('ram'):'',color:cat==='seguro'?'':g('color'),cond:cat==='celular'?g('cond'):'',bat,moneda:g('moneda')==='USD'?'USD':'ARS',precio,robo:cat==='seguro'&&fd.get('robo')==='on',desc:g('desc'),fotos:S.fotos.slice(0,3),disponible:fd.get('disp')==='on',adminNombre:a.nombre,adminTel:a.tel,creado:prev?.creado||Date.now()};
+  const p={id:prev?.id||newId(),cat,tipo:cat==='accesorio'?g('tipo'):'',marca:cat==='seguro'?'':g('marca'),modelo,alm:cat==='celular'?g('alm'):'',ram:cat==='celular'?g('ram'):'',color:cat==='seguro'?'':g('color'),cond:cat==='celular'?g('cond'):'',bat,moneda:cat!=='seguro'&&g('moneda')==='USD'?'USD':'ARS',precio,desc:g('desc'),fotos:S.fotos.slice(0,3),disponible:fd.get('disp')==='on',adminNombre:a.nombre,adminTel:a.tel,creado:prev?.creado||Date.now()};
   const btn=form.querySelector('[type=submit]');btn.disabled=true;
   try{await BE.saveProduct(p);S.prods=await BE.products();S.edit=null;S.shownTab='';toast(prev?'Cambios guardados':'Producto publicado');renderAdmin();window.scrollTo({top:0})}
   catch(e){err.textContent=e.message;btn.disabled=false}
@@ -727,6 +773,7 @@ document.addEventListener('click',async ev=>{
   else if(a==='segact'){t.disabled=true;await BE.updSeguro(id,{estado:'activo'});await loadSegs();toast('Plan activado')}
   else if(a==='segc'){const all=await BE.seguros(null),r=all.find(x=>x.id===id);if(!r)return;const n=Math.max(0,(r.cuotas||0)+(+v));t.disabled=true;await BE.updSeguro(id,{cuotas:n});await loadSegs()}
   else if(a==='rmfoto'){S.fotos.splice(+v,1);renderFotos()}
+  else if(a==='copalias'){try{await navigator.clipboard.writeText(MP_ALIAS);toast('Alias copiado: '+MP_ALIAS)}catch{toast('Alias: '+MP_ALIAS)}}
   else if(a==='rmsfoto'){S.segFoto=null;renderSFoto()}
   else if(a==='verfoto'){const r=(S.segs||[]).find(x=>x.id===id);if(r&&safeImg(r.foto))openModal(`<h2 style="font-size:22px;padding-right:44px">IMEI de ${esc(r.nombre)}</h2><p class="sub" style="margin:6px 0 12px">${esc(r.equipo)} · IMEI 1: ${esc(r.imei1)} · IMEI 2: ${esc(r.imei2)}</p><img src="${esc(r.foto)}" alt="Foto de los IMEI" style="width:100%;border-radius:12px;background:#fff">`)}
   else if(a==='addrow'){const m=S.draft.tasas[+t.dataset.m],last=m.filas[m.filas.length-1];m.filas.push({c:last?last.c+3:1,p:0});renderTasas()}
@@ -737,12 +784,14 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('input',ev=>{
   const t=ev.target;
+  if(t.id==='segeq'){updCot();return}
   if(t.id==='q'){S.f.q=t.value;renderGrid(view()==='accesorios'?'accesorio':'celular')}
   else if(t.dataset.t){const f=S.draft.tasas[+t.dataset.m].filas[+t.dataset.f];f[t.dataset.t]=Number(t.value);const m=S.draft.tasas[+t.dataset.m];const ej=m.filas.filter(f=>f.c>0).sort((a,b)=>a.c-b.c).map(f=>`${f.c}x ${fmt(cuotas(100000,f).cuota,2)}`).join(' · ');const el=$(`[data-ej="${t.dataset.m}"]`);if(el)el.textContent=ej?'Sobre $100.000: '+ej:'';$('#tmsg').textContent=''}
 });
 document.addEventListener('change',async ev=>{
   const t=ev.target;
   if(t.id==='cond'){S.f.cond=t.value;renderGrid('celular')}
+  else if(t.id==='segy'){updCot()}
   else if(t.id==='fcat'){const c=t.value;document.querySelectorAll('#pf [data-c]').forEach(el=>el.hidden=!el.dataset.c.split(' ').includes(c));$('#pf [data-l]').textContent=c==='seguro'?'Nombre del plan':'Modelo';$('#pf [data-d]').textContent=c==='seguro'?'Qué cubre':'Descripción (opcional)'}
   else if(t.id==='ffile'){await addFotos(t.files);t.value=''}
   else if(t.id==='sfile'){await setSFoto(t.files[0]);t.value=''}
@@ -769,12 +818,20 @@ document.addEventListener('submit',async ev=>{
     if(!imeiOk(i1))return er.textContent='El IMEI 1 no es válido. Tiene que tener 15 números (marcá *#06# para verlo).';
     if(!imeiOk(i2))return er.textContent='El IMEI 2 no es válido. Tiene que tener 15 números (marcá *#06# para verlo).';
     if(i1===i2)return er.textContent='El IMEI 1 y el IMEI 2 no pueden ser iguales.';
+    const anio=segAnio();if(!anio)return er.textContent='Elegí el año en que salió tu teléfono para cotizar el seguro.';
     if(!S.segFoto)return er.textContent='Adjuntá la foto del teléfono mostrando los IMEI.';
     const b=f.querySelector('[type=submit]');b.disabled=true;
-    const r={id:newId(),uid:BE.user.uid,nombre:BE.user.nombre,email:BE.user.email||'',planId:p.id,plan:p.modelo,precio:p.precio,robo:cubreRobo(p),equipo,imei1:i1,imei2:i2,foto:S.segFoto,estado:'pendiente',cuotas:0,creado:Date.now(),adminNombre:p.adminNombre||CONFIG.admins[0].nombre,adminTel:p.adminTel||CONFIG.admins[0].tel};
+    const r={id:newId(),uid:BE.user.uid,nombre:BE.user.nombre,email:BE.user.email||'',planId:p.id,plan:p.modelo,precio:segPrecio(anio),anio,equipo,imei1:i1,imei2:i2,foto:S.segFoto,estado:'pendiente',cuotas:0,creado:Date.now(),adminNombre:p.adminNombre||CONFIG.admins[0].nombre,adminTel:p.adminTel||CONFIG.admins[0].tel};
     try{await BE.addSeguro(r)}catch(e){er.textContent=e.message;b.disabled=false;return}
-    const msg=`Hola ${r.adminNombre} te consulto por el seguro ${r.plan} queria coordinar cita para ir a la oficina\nTeléfono: ${equipo}\nIMEI 1: ${i1}\nIMEI 2: ${i2}`;
-    $('#pay').innerHTML=`<div class="lockbox"><p><b>¡Listo! Registramos tu teléfono en el ${esc(r.plan)}.</b><br>Queda pendiente de activación. Escribile a ${esc(r.adminNombre)} para coordinar el pago y activarlo.</p><a class="btn wa" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar por WhatsApp</a></div>`;
+    const msg=`Hola ${r.adminNombre} te paso el comprobante del pago del ${r.plan} (${fmt(r.precio)})\nTeléfono: ${equipo} (${anio})\nIMEI 1: ${i1}\nIMEI 2: ${i2}`;
+    try{navigator.clipboard?.writeText(MP_ALIAS).catch(()=>{})}catch{}
+    $('#pay').innerHTML=`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>¡Teléfono registrado!</h3><p class="sp">${esc(equipo)} · lanzado en ${anio}</p></div>
+    <div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
+    <div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>
+    <a class="btn mpbtn" href="${esc(MP_URL)}" target="_blank" rel="noopener">Ir a Mercado Pago</a>
+    <p class="sp" style="margin:14px 0 8px">Transferí <b>${fmt(r.precio)}</b> al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activar el plan.</p>
+    <a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a></div>`;
+    $('#pay').scrollIntoView({behavior:'smooth',block:'start'});
     if(view()==='seguro')loadMine();
     return;
   }
