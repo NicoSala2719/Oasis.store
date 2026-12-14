@@ -336,12 +336,15 @@ footer .cp{grid-column:1/-1;border-top:1px solid #ffffff14;padding-top:18px;font
    firebase: pegá acá el objeto de configuración de tu proyecto de Firebase
              (Configuración del proyecto > Tus apps > Web). Mientras sea null, la tienda funciona en modo prueba.
    admins:   nombre y WhatsApp de cada administrador (549 + código de área sin 0 + número sin 15).
-             email: la cuenta de Google con la que ese administrador inicia sesión. */
+             email: la cuenta de Google con la que ese administrador inicia sesión.
+             usuario y clave: usuario y contraseña para entrar al panel. La clave se guarda cifrada
+             (SHA-256 de 'tc:' + contraseña), nunca la contraseña en texto. */
 const CONFIG={
   firebase:null,
   admins:[
-    {nombre:'Nicolas',tel:'5492613419819',email:''},
-    {nombre:'Luciano',tel:'5492617597935',email:''}
+    {nombre:'Nicolas',tel:'5492613419819',email:'',usuario:'Admin1',clave:'571822839ebe83e020fbfa24d25d9abc5e775cb6872a982cf832f29222c57ff1'},
+    {nombre:'Luciano',tel:'5492617597935',email:'',usuario:'Admin2',clave:'5afc09c8dcd5e079ea0dcedfdd885a57d4c2b5607c25cf1ee8caaa483b808d1c'},
+    {nombre:'Francisco',tel:'5492615567583',email:'',usuario:'Admin3',clave:'abbec8cd0afde0fa543a53e28b91a9ce36bd243fbd538731c682239248c17f44'}
   ]
 };
 /* Tasas por defecto. Visa / Mastercard sale de la captura: sobre $100.000, 1 pago $106.530, 3x $127.505,76, 6x $140.768,74, 9x $152.838,59, 12x $165.536,97.
@@ -361,10 +364,11 @@ const TABS=[['celulares','Celulares','celular'],['accesorios','Accesorios','acce
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=0)=>'$ '+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtP=(p,n,d=0)=>p?.moneda==='USD'?'US$ '+Number(n||0).toLocaleString('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d}):fmt(n,d);
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const adminOf=e=>e?CONFIG.admins.find(a=>a.email&&a.email.trim().toLowerCase()===String(e).trim().toLowerCase())||null:null;
 const titulo=p=>p.cat==='seguro'?p.modelo:[p.marca,p.modelo].filter(Boolean).join(' ');
-const specs=p=>p.cat==='celular'?[p.alm,p.ram&&(p.ram+' RAM'),p.color].filter(Boolean).join(' · '):p.cat==='accesorio'?[p.tipo,p.color].filter(Boolean).join(' · '):'';
+const specs=p=>p.cat==='celular'?[p.alm,p.ram&&(p.ram+' RAM'),p.color,p.bat&&('Batería '+p.bat+' %')].filter(Boolean).join(' · '):p.cat==='accesorio'?[p.tipo,p.color].filter(Boolean).join(' · '):'';
 const safeImg=s=>typeof s==='string'&&s.startsWith('data:image/')?s:'';
 const PHONE='<svg viewBox="0 0 120 220" aria-hidden="true"><rect x="8" y="4" width="104" height="212" rx="20" fill="url(#gFr)"/><rect x="12" y="8" width="96" height="204" rx="17" fill="#020708"/><rect x="15" y="11" width="90" height="198" rx="14" fill="url(#gSc)"/><circle cx="72" cy="128" r="30" fill="url(#gSun)"/><path d="M15 140q25-13 46-4t44-5v64a14 14 0 0 1-14 14H29a14 14 0 0 1-14-14Z" fill="#0f5753"/><path d="M15 162q30-12 52-2t38-4v43a14 14 0 0 1-14 14H29a14 14 0 0 1-14-14Z" fill="#073533"/><rect x="47" y="15" width="26" height="8" rx="4" fill="#000"/></svg>';
 const SHIELD='<svg viewBox="0 0 60 70" aria-hidden="true"><defs></defs><path d="M30 4 54 13v18c0 17-10 29-24 35C16 60 6 48 6 31V13Z" fill="url(#gLogo)"/><path d="m19 35 8 8 15-16" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -391,6 +395,7 @@ function compress(file,max=900,q=.72){return new Promise((res,rej)=>{const img=n
 /* ---------- Modo prueba (datos en este navegador) ---------- */
 function seed(){const a=CONFIG.admins,t=Date.now(),m=(o,i,k)=>({id:newId(),fotos:[],disponible:true,desc:'',adminNombre:a[k].nombre,adminTel:a[k].tel,creado:t-i*1000,alm:'',ram:'',color:'',cond:'',tipo:'',marca:'',...o});
   return[
+    ...IPHONES().map((o,i)=>m(o,-20+i*.1,0)),
     m({cat:'celular',marca:'Samsung',modelo:'Galaxy A17',alm:'128 GB',ram:'4 GB',color:'Negro',cond:'Nuevo',precio:499999,desc:'Pantalla de 6,7". Cargador no incluido.'},1,0),
     m({cat:'celular',marca:'Motorola',modelo:'Moto G85',alm:'256 GB',ram:'8 GB',color:'Azul',cond:'Nuevo',precio:749999},2,1),
     m({cat:'celular',marca:'Samsung',modelo:'Galaxy S24',alm:'256 GB',ram:'8 GB',color:'Gris',cond:'Reacondicionado',precio:1399999,desc:'Batería al 92 %.'},3,0),
@@ -402,6 +407,21 @@ function seed(){const a=CONFIG.admins,t=Date.now(),m=(o,i,k)=>({id:newId(),fotos
     m({cat:'seguro',modelo:'Plan Básico',precio:9999,robo:false,desc:'Cubre rotura de pantalla.\nUn reclamo por año.\nValor por mes.'},8,0),
     m({cat:'seguro',modelo:'Plan Total',precio:30000,robo:true,desc:'Cubre rotura, robo y hurto.\nDos reclamos por año.\nValor por mes.'},9,1)
   ]}
+function IPHONES(){const u=(modelo,alm,bat,color,precio)=>({cat:'celular',marca:'Apple',modelo,alm,bat,color,cond:'Usado',precio,moneda:'USD'}),
+  z=(modelo,alm,color,precio)=>({cat:'celular',marca:'Apple',modelo,alm,color,cond:'Sellado',precio,moneda:'USD',desc:'Equipo sellado en caja.'});
+  return[
+  z('iPhone 18 Pro Max','256 GB','Silver Glacier',1600),
+  z('iPhone 18 Pro','256 GB','Burgundy',1440),
+  u('iPhone 16 Pro Max','256 GB',97,'Silver',930),
+  u('iPhone 16 Pro Max','256 GB',92,'Gold',880),
+  u('iPhone 16 Pro','128 GB',91,'Black',785),
+  u('iPhone 16 Pro','128 GB',89,'Silver',750),
+  u('iPhone 16','128 GB',89,'Black',600),
+  u('iPhone 15 Pro','256 GB',100,'',700),
+  u('iPhone 15','128 GB',100,'Black',480),
+  u('iPhone 14 Pro','256 GB',100,'Gold',550),
+  u('iPhone 13 Pro','1 TB',86,'Sierra Blue',530)
+]}
 function CARGADORES(){return[
   {cat:'accesorio',tipo:'Cargador original',marca:'Apple',modelo:'20W USB-C',color:'Blanco',precio:70000,desc:'Cargador original de Apple. Mantiene la garantía del equipo.'},
   {cat:'accesorio',tipo:'Cargador certificado',marca:'Apple',modelo:'20W USB-C',color:'Blanco',precio:35000}
@@ -413,7 +433,7 @@ function demoBackend(){
   const setSession=k=>{LS.set('tc_session',k);api.user=sessionUser();emit()};
   const sessionUser=()=>{const s=LS.get('tc_session',null);if(!s)return null;if(String(s).startsWith('admin:')){const a=CONFIG.admins[+s.slice(6)];return a?{uid:s,nombre:a.nombre,email:a.email||s,admin:a}:null}const u=LS.get('tc_users',{})[s];return u?mk(u):null};
   Object.assign(api,{
-    async init(){if(!LS.get('tc_seeded',0)){LS.set('tc_products',seed());LS.set('tc_seeded',4)}
+    async init(){if(!LS.get('tc_seeded',0)){LS.set('tc_products',seed());LS.set('tc_seeded',5)}
       else if(LS.get('tc_seeded',0)===3){const ad=CONFIG.admins,a=LS.get('tc_products',[]).filter(p=>!((p.marca==='Samsung'&&p.modelo==='25W USB-C')||(p.marca==='Genérico'&&p.modelo==='20W USB-C')));
         CARGADORES().forEach((o,i)=>a.push({id:newId(),fotos:[],disponible:true,alm:'',ram:'',cond:'',adminNombre:ad[i%ad.length].nombre,adminTel:ad[i%ad.length].tel,creado:Date.now()-9000-i,...o}));LS.set('tc_products',a);LS.set('tc_seeded',4)}
       else if(LS.get('tc_seeded',0)<3){const a=LS.get('tc_products',[]),v=LS.get('tc_seeded',0);
@@ -421,6 +441,8 @@ function demoBackend(){
         a.forEach(p=>{if(p.desc==='Batería al 92 %. Garantía de 6 meses.')p.desc='Batería al 92 %.'});
         const ad=CONFIG.admins;CARGADORES().forEach((o,i)=>a.push({id:newId(),fotos:[],disponible:true,alm:'',ram:'',cond:'',adminNombre:ad[i%ad.length].nombre,adminTel:ad[i%ad.length].tel,creado:Date.now()-9000-i,...o}));
         LS.set('tc_products',a);LS.set('tc_seeded',4)}
+      if(LS.get('tc_seeded',0)===4){const ad=CONFIG.admins,a=LS.get('tc_products',[]),t=Date.now();
+        a.unshift(...IPHONES().map((o,i)=>({id:newId(),fotos:[],disponible:true,desc:'',ram:'',tipo:'',adminNombre:ad[0].nombre,adminTel:ad[0].tel,creado:t-i,...o})));LS.set('tc_products',a);LS.set('tc_seeded',5)}
       api.user=sessionUser()},
     async products(){return LS.get('tc_products',[])},
     async saveProduct(p){const a=LS.get('tc_products',[]),i=a.findIndex(x=>x.id===p.id);if(i>=0)a[i]=p;else a.unshift(p);LS.set('tc_products',a)},
@@ -434,7 +456,8 @@ function demoBackend(){
     async register(nombre,email,pass,tel){email=email.trim().toLowerCase();const us=LS.get('tc_users',{});if(us[email])throw new Error('Ya existe una cuenta con ese email.');us[email]={nombre,email,tel,h:await sha(pass),creado:Date.now()};LS.set('tc_users',us);setSession(email)},
     async login(email,pass){email=email.trim().toLowerCase();const u=LS.get('tc_users',{})[email];if(!u||u.h!==await sha(pass))throw new Error('Email o contraseña incorrectos.');setSession(email)},
     async google(){const email='cliente.google@gmail.com',us=LS.get('tc_users',{});if(!us[email]){us[email]={nombre:'Cliente de Google',email,tel:'',h:'',google:true,creado:Date.now()};LS.set('tc_users',us)}setSession(email)},
-    async demoAdmin(i){setSession('admin:'+i)},
+    async adminLogin(usuario,pass){const i=CONFIG.admins.findIndex(a=>a.usuario&&a.usuario.toLowerCase()===String(usuario).trim().toLowerCase());
+      if(i<0||CONFIG.admins[i].clave!==await sha(pass))throw new Error('Usuario o contraseña de administrador incorrectos.');setSession('admin:'+i)},
     async logout(){try{localStorage.removeItem('tc_session')}catch{}api.user=null;emit()}
   });
   return api;
@@ -524,7 +547,7 @@ function renderFilters(cat){
   let h='';
   if(cat==='celular'){
     const marcas=[...new Set(all.map(p=>p.marca).filter(Boolean))].sort();
-    h=`<div class="bar"><input id="q" type="search" placeholder="Buscar marca o modelo" aria-label="Buscar"><select id="cond" aria-label="Condición"><option value="">Nuevos y reacondicionados</option><option>Nuevo</option><option>Reacondicionado</option><option>Usado</option></select></div>
+    h=`<div class="bar"><input id="q" type="search" placeholder="Buscar marca o modelo" aria-label="Buscar"><select id="cond" aria-label="Condición"><option value="">Todas las condiciones</option><option>Sellado</option><option>Nuevo</option><option>Reacondicionado</option><option>Usado</option></select></div>
     <div class="chips bar" id="mchips">${['',...marcas].map(m=>`<button class="chip${m===''?' on':''}" data-act="marca" data-v="${esc(m)}">${m?esc(m):'Todas las marcas'}</button>`).join('')}</div>`;
   }else if(cat==='accesorio'){
     h=`<div class="bar"><input id="q" type="search" placeholder="Buscar por modelo de teléfono" aria-label="Buscar"></div>
@@ -540,9 +563,9 @@ function renderGrid(cat){
   const visa=S.set.tasas.find(t=>t.id==='visa')||S.set.tasas[0];
   const maxF=visa&&visa.filas.length?visa.filas.reduce((a,b)=>b.c>a.c?b:a):null;
   $('#grid').innerHTML=list.map(p=>{
-    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?(cubreRobo(p)?'<p class="cuota">Cubre robo y hurto</p>':''):BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmt(cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
-    const tag=p.cat==='celular'&&p.cond?`<span class="tag${p.cond!=='Nuevo'?' re':''}">${esc(p.cond)}</span>`:p.cat==='accesorio'?`<span class="tag">${esc(p.tipo)}</span>`:'';
-    return`<article class="card"><div class="ph" data-act="ver" data-id="${esc(p.id)}">${pic(p)}</div><div class="cb">${tag}<h3 data-act="ver" data-id="${esc(p.id)}">${esc(titulo(p))}</h3>${specs(p)?`<p class="sp">${esc(specs(p))}</p>`:''}<p class="price">${fmt(p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${cq}<div class="acts"><button class="btn ghost sm" data-act="ver" data-id="${esc(p.id)}">${p.cat==='seguro'?'Contratar':BE.user?'Ver cuotas':'Ver más'}</button><a class="btn wa sm" href="${esc(waLink(p))}" target="_blank" rel="noopener">${WAI}Consultar</a></div></div></article>`}).join('');
+    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?(cubreRobo(p)?'<p class="cuota">Cubre robo y hurto</p>':''):BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmtP(p,cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
+    const tag=p.cat==='celular'&&p.cond?`<span class="tag${p.cond!=='Nuevo'&&p.cond!=='Sellado'?' re':''}">${esc(p.cond)}</span>`:p.cat==='accesorio'?`<span class="tag">${esc(p.tipo)}</span>`:'';
+    return`<article class="card"><div class="ph" data-act="ver" data-id="${esc(p.id)}">${pic(p)}</div><div class="cb">${tag}<h3 data-act="ver" data-id="${esc(p.id)}">${esc(titulo(p))}</h3>${specs(p)?`<p class="sp">${esc(specs(p))}</p>`:''}<p class="price">${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${cq}<div class="acts"><button class="btn ghost sm" data-act="ver" data-id="${esc(p.id)}">${p.cat==='seguro'?'Contratar':BE.user?'Ver cuotas':'Ver más'}</button><a class="btn wa sm" href="${esc(waLink(p))}" target="_blank" rel="noopener">${WAI}Consultar</a></div></div></article>`}).join('');
 }
 
 /* ---------- Modal ---------- */
@@ -564,10 +587,10 @@ function payHtml(p){
   if(p.cat==='seguro')return segHtml(p);
   if(!BE.user)return lock(p,'Medios de pago y cuotas','Creá tu cuenta o ingresá para ver cuánto te queda en cuotas con tu tarjeta.');
   const ms=S.set.tasas,m=ms.find(x=>x.id===S.pm)||ms[0];
-  const rows=[...m.filas].sort((a,b)=>a.c-b.c).map(f=>{const r=cuotas(p.precio,f);return`<div class="ct"><b>${f.c===1?'1 pago':f.c+' cuotas'} de ${fmt(r.cuota,2)}</b><span>Total ${fmt(r.total,2)}</span></div>`}).join('');
+  const rows=[...m.filas].sort((a,b)=>a.c-b.c).map(f=>{const r=cuotas(p.precio,f);return`<div class="ct"><b>${f.c===1?'1 pago':f.c+' cuotas'} de ${fmtP(p,r.cuota,2)}</b><span>Total ${fmtP(p,r.total,2)}</span></div>`}).join('');
   return`<h3>Medios de pago</h3><div class="pm">${ms.map(x=>`<button class="chip${x.id===m.id?' on':''}" data-act="pm" data-v="${esc(x.id)}" data-id="${esc(p.id)}">${esc(x.nombre)}</button>`).join('')}</div>
   <div id="rows">${rows||`<p class="sub">Las cuotas con ${esc(m.nombre)} se informan por WhatsApp.</p>`}</div>
-  <p class="sub" style="font-size:13px;margin:8px 0 0">Precio de lista ${fmt(p.precio)}. Los montos en cuotas incluyen el recargo de la tarjeta.</p>`;
+  <p class="sub" style="font-size:13px;margin:8px 0 0">Precio de lista ${fmtP(p,p.precio)}. Los montos en cuotas incluyen el recargo de la tarjeta.</p>`;
 }
 function renderSFoto(){const e=$('#sprev');if(e)e.innerHTML=S.segFoto?`<div style="width:120px;height:120px"><img src="${esc(S.segFoto)}" alt="Foto de los IMEI"><button type="button" data-act="rmsfoto" aria-label="Quitar foto">×</button></div>`:''}
 async function setSFoto(f){if(!f||!f.type?.startsWith('image/'))return;try{S.segFoto=await compress(f,1280,.8);renderSFoto();const er=$('#serr');if(er)er.textContent=''}catch(e){toast(e.message)}}
@@ -578,7 +601,7 @@ function openProd(id){
   const gal=fotos.length?fotos.map(f=>`<div><img src="${esc(f)}" alt=""></div>`).join(''):`<div>${p.cat==='seguro'?SHIELD:PHONE}</div>`;
   openModal(`<div class="pd"><div><div class="gal" tabindex="0" aria-label="Fotos">${gal}</div>${fotos.length>1?`<p class="sub" style="font-size:13px;margin-top:6px">Deslizá para ver ${fotos.length} fotos</p>`:''}</div>
   <div><h2>${esc(titulo(p))}</h2>${specs(p)?`<p class="sp" style="margin-top:6px">${esc(specs(p))}${p.cond?' · '+esc(p.cond):''}</p>`:p.cond?`<p class="sp">${esc(p.cond)}</p>`:''}
-  <p class="price">${fmt(p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${p.desc?`<p class="desc">${esc(p.desc)}</p>`:''}
+  <p class="price">${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${p.desc?`<p class="desc">${esc(p.desc)}</p>`:''}
   ${p.cat==='celular'?`<p class="gnote">Garantía de ${GAR_DIAS} días. <a href="#garantia">Ver condiciones</a></p>`:''}
   ${p.cat!=='seguro'?`<p class="gnote">Envíos a todo el país: punto de entrega y costo a coordinar con el vendedor. <a href="#envios">Ver envíos</a></p>`:''}
   ${p.tipo==='Cargador certificado'?`<div class="cond warn"><b>Importante:</b> la garantía del equipo no cubre si el teléfono se carga con un cargador certificado, porque no tiene la misma protección que uno original. <a href="#garantia">Ver garantía</a></div>`:''}
@@ -597,7 +620,8 @@ function openAuth(mode,pid){
    <label>Email<input name="email" type="email" autocomplete="email" required></label>
    <label>Contraseña<input name="pass" type="password" autocomplete="${mode==='reg'?'new-password':'current-password'}" minlength="6" required></label>
    <p class="err" id="aerr"></p><button class="btn acc" type="submit">${mode==='reg'?'Crear cuenta':'Ingresar'}</button></form>
-  ${demo?`<div class="demoadm">Modo prueba: Google se simula con una cuenta de ejemplo.<br>Probar el panel como administrador:<div class="row" style="margin-top:8px">${CONFIG.admins.map((a,i)=>`<button class="btn ghost sm" data-act="demoadm" data-v="${i}">${esc(a.nombre)}</button>`).join('')}</div></div>`:''}`,true);
+  ${demo?`<div class="demoadm">Modo prueba: Google se simula con una cuenta de ejemplo.<br><b style="color:var(--ink)">Ingreso de administradores</b>
+   <form id="admf" class="af" novalidate style="margin-top:10px"><label>Usuario<input name="usuario" autocomplete="username" placeholder="Admin1" required></label><label>Contraseña<input name="pass" type="password" autocomplete="current-password" required></label><p class="err" id="admerr"></p><button class="btn ghost" type="submit">Entrar al panel</button></form></div>`:''}`,true);
 }
 
 /* ---------- Panel admin ---------- */
@@ -608,7 +632,7 @@ function renderAdmin(){
   const cat=e.cat;
   const vis=c=>c.split(' ').includes(cat)?'':' hidden';
   $('#admin').innerHTML=`
-  <div class="panel"><h2>${ed?'Editar producto':'Cargar producto'}</h2><p class="sub">Las consultas por WhatsApp de este producto llegan a ${esc(ed?.adminNombre||BE.user.admin.nombre)}${ed?'':' (quien lo carga)'}.</p>
+  <div class="panel"><h2>${ed?'Editar producto':'Cargar producto'}</h2><p class="sub">Elegí a qué administrador le llegan las consultas por WhatsApp de este producto.</p>
   <form id="pf" class="form" novalidate>
    <label>Sección<select name="cat" id="fcat"><option value="celular"${cat==='celular'?' selected':''}>Celulares</option><option value="accesorio"${cat==='accesorio'?' selected':''}>Accesorios</option><option value="seguro"${cat==='seguro'?' selected':''}>Seguro de teléfono</option></select></label>
    <label data-c="accesorio"${vis('accesorio')}>Tipo de accesorio<select name="tipo">${TIPOS.map(t=>`<option${e.tipo===t?' selected':''}>${t}</option>`).join('')}</select></label>
@@ -617,8 +641,11 @@ function renderAdmin(){
    <label data-c="celular"${vis('celular')}>Almacenamiento<input name="alm" list="alms" value="${esc(e.alm||'')}" placeholder="128 GB"></label>
    <label data-c="celular"${vis('celular')}>Memoria RAM<input name="ram" list="rams" value="${esc(e.ram||'')}" placeholder="8 GB"></label>
    <label data-c="celular accesorio"${vis('celular accesorio')}>Color<input name="color" value="${esc(e.color||'')}"></label>
-   <label data-c="celular"${vis('celular')}>Condición<select name="cond">${['Nuevo','Reacondicionado','Usado'].map(c=>`<option${e.cond===c?' selected':''}>${c}</option>`).join('')}</select></label>
-   <label>Precio (pesos)<input name="precio" inputmode="numeric" value="${e.precio?esc(Number(e.precio).toLocaleString('es-AR')):''}" placeholder="499.999" required></label>
+   <label data-c="celular"${vis('celular')}>Batería % (opcional)<input name="bat" inputmode="numeric" value="${esc(e.bat||'')}" placeholder="89"></label>
+   <label data-c="celular"${vis('celular')}>Condición<select name="cond">${['Sellado','Nuevo','Reacondicionado','Usado'].map(c=>`<option${e.cond===c?' selected':''}>${c}</option>`).join('')}</select></label>
+   <label>Moneda<select name="moneda"><option value="ARS"${e.moneda!=='USD'?' selected':''}>Pesos ($)</option><option value="USD"${e.moneda==='USD'?' selected':''}>Dólares (US$)</option></select></label>
+   <label>Consultas por WhatsApp a<select name="adm">${CONFIG.admins.map(a=>`<option value="${esc(a.tel)}"${(ed?.adminTel||BE.user.admin.tel)===a.tel?' selected':''}>${esc(a.nombre)}</option>`).join('')}</select></label>
+   <label>Precio<input name="precio" inputmode="numeric" value="${e.precio?esc(Number(e.precio).toLocaleString('es-AR')):''}" placeholder="499.999" required></label>
    <label class="full"><span data-d>${cat==='seguro'?'Qué cubre':'Descripción (opcional)'}</span><textarea name="desc" rows="3">${esc(e.desc||'')}</textarea></label>
    <div class="full drop" id="drop"><b>Fotos (hasta 3)</b><span>Arrastrá las imágenes acá, pegalas con Ctrl+V (por ejemplo, "Copiar imagen" desde Google) o elegilas desde tu equipo.</span><label class="btn ghost sm" style="margin-top:8px;color:var(--ink)">Elegir fotos<input type="file" id="ffile" accept="image/*" multiple hidden></label><div class="fotos" id="fprev"></div></div>
    <label class="chk full" data-c="seguro"${vis('seguro')}><input type="checkbox" name="robo"${(e.robo??(e.cat==='seguro'&&cubreRobo(e)))?' checked':''}> Cubre robo y hurto (reclamo habilitado con ${MIN_ROBO} cuotas pagas o más)</label>
@@ -649,7 +676,7 @@ function renderFotos(){$('#fprev').innerHTML=S.fotos.map((f,i)=>`<div><img src="
 function renderPList(){
   if(!S.prods.length){$('#plist').innerHTML='<p class="sub">Todavía no cargaste productos.</p>';return}
   const cn={celular:'Celular',accesorio:'Accesorio',seguro:'Seguro'};
-  $('#plist').innerHTML=`<table class="stack"><thead><tr><th>Foto</th><th>Producto</th><th>Sección</th><th>Precio</th><th>WhatsApp de</th><th>Acciones</th></tr></thead><tbody>${S.prods.map(p=>`<tr class="${p.disponible===false?'off':''}"><td>${safeImg(p.fotos?.[0])?`<img src="${esc(p.fotos[0])}" alt="">`:'<span class="thumb"></span>'}</td><td><b>${esc(titulo(p))}</b>${specs(p)?`<br><span class="sp">${esc(specs(p))}</span>`:''}</td><td>${cn[p.cat]}</td><td>${fmt(p.precio)}</td><td>${esc(p.adminNombre||'')}</td><td><div class="row"><button class="btn ghost sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="btn ghost sm" data-act="toggle" data-id="${esc(p.id)}">${p.disponible===false?'Mostrar':'Ocultar'}</button><button class="btn ${S.del===p.id?'bad':'ghost'} sm" data-act="del" data-id="${esc(p.id)}">${S.del===p.id?'¿Borrar?':'Borrar'}</button></div></td></tr>`).join('')}</tbody></table>`;
+  $('#plist').innerHTML=`<table class="stack"><thead><tr><th>Foto</th><th>Producto</th><th>Sección</th><th>Precio</th><th>WhatsApp de</th><th>Acciones</th></tr></thead><tbody>${S.prods.map(p=>`<tr class="${p.disponible===false?'off':''}"><td>${safeImg(p.fotos?.[0])?`<img src="${esc(p.fotos[0])}" alt="">`:'<span class="thumb"></span>'}</td><td><b>${esc(titulo(p))}</b>${specs(p)?`<br><span class="sp">${esc(specs(p))}</span>`:''}</td><td>${cn[p.cat]}</td><td>${fmtP(p,p.precio)}</td><td>${esc(p.adminNombre||'')}</td><td><div class="row"><button class="btn ghost sm" data-act="edit" data-id="${esc(p.id)}">Editar</button><button class="btn ghost sm" data-act="toggle" data-id="${esc(p.id)}">${p.disponible===false?'Mostrar':'Ocultar'}</button><button class="btn ${S.del===p.id?'bad':'ghost'} sm" data-act="del" data-id="${esc(p.id)}">${S.del===p.id?'¿Borrar?':'Borrar'}</button></div></td></tr>`).join('')}</tbody></table>`;
 }
 function renderTasas(){
   $('#tasas').innerHTML=S.draft.tasas.map((m,mi)=>{const ej=m.filas.filter(f=>f.c>0).sort((a,b)=>a.c-b.c).map(f=>`${f.c}x ${fmt(cuotas(100000,f).cuota,2)}`).join(' · ');
@@ -669,8 +696,9 @@ async function saveProduct(form){
   if(!modelo){err.textContent=cat==='seguro'?'Poné el nombre del plan.':'Poné el modelo.';return}
   if(cat==='celular'&&!String(fd.get('marca')||'').trim()){err.textContent='Poné la marca.';return}
   if(!(precio>0)){err.textContent='Poné un precio válido.';return}
-  const prev=S.edit?S.prods.find(x=>x.id===S.edit):null,a=BE.user.admin,g=k=>String(fd.get(k)||'').trim();
-  const p={id:prev?.id||newId(),cat,tipo:cat==='accesorio'?g('tipo'):'',marca:cat==='seguro'?'':g('marca'),modelo,alm:cat==='celular'?g('alm'):'',ram:cat==='celular'?g('ram'):'',color:cat==='seguro'?'':g('color'),cond:cat==='celular'?g('cond'):'',precio,robo:cat==='seguro'&&fd.get('robo')==='on',desc:g('desc'),fotos:S.fotos.slice(0,3),disponible:fd.get('disp')==='on',adminNombre:prev?.adminNombre||a.nombre,adminTel:prev?.adminTel||a.tel,creado:prev?.creado||Date.now()};
+  const prev=S.edit?S.prods.find(x=>x.id===S.edit):null,g=k=>String(fd.get(k)||'').trim(),a=CONFIG.admins.find(x=>x.tel===g('adm'))||BE.user.admin;
+  const bat=cat==='celular'&&g('bat')?Math.min(100,Math.max(1,parseInt(g('bat'),10)||0))||'':'';
+  const p={id:prev?.id||newId(),cat,tipo:cat==='accesorio'?g('tipo'):'',marca:cat==='seguro'?'':g('marca'),modelo,alm:cat==='celular'?g('alm'):'',ram:cat==='celular'?g('ram'):'',color:cat==='seguro'?'':g('color'),cond:cat==='celular'?g('cond'):'',bat,moneda:g('moneda')==='USD'?'USD':'ARS',precio,robo:cat==='seguro'&&fd.get('robo')==='on',desc:g('desc'),fotos:S.fotos.slice(0,3),disponible:fd.get('disp')==='on',adminNombre:a.nombre,adminTel:a.tel,creado:prev?.creado||Date.now()};
   const btn=form.querySelector('[type=submit]');btn.disabled=true;
   try{await BE.saveProduct(p);S.prods=await BE.products();S.edit=null;S.shownTab='';toast(prev?'Cambios guardados':'Producto publicado');renderAdmin();window.scrollTo({top:0})}
   catch(e){err.textContent=e.message;btn.disabled=false}
@@ -690,7 +718,6 @@ document.addEventListener('click',async ev=>{
   else if(a==='login'||a==='reg')openAuth(a,id||S.pending);
   else if(a==='logout'){await BE.logout();toast('Sesión cerrada')}
   else if(a==='google'){await BE.google()}
-  else if(a==='demoadm'){await BE.demoAdmin(+v);location.hash='#admin'}
   else if(a==='marca'||a==='tipo'){S.f[a]=v;t.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===t));renderGrid(a==='marca'?'celular':'accesorio')}
   else if(a==='pm'){S.pm=v;const p=S.prods.find(x=>x.id===id);if(p)$('#pay').innerHTML=payHtml(p)}
   else if(a==='edit'){S.edit=id;S.del=null;renderAdmin();window.scrollTo({top:0})}
@@ -749,6 +776,13 @@ document.addEventListener('submit',async ev=>{
     const msg=`Hola ${r.adminNombre} te consulto por el seguro ${r.plan} queria coordinar cita para ir a la oficina\nTeléfono: ${equipo}\nIMEI 1: ${i1}\nIMEI 2: ${i2}`;
     $('#pay').innerHTML=`<div class="lockbox"><p><b>¡Listo! Registramos tu teléfono en el ${esc(r.plan)}.</b><br>Queda pendiente de activación. Escribile a ${esc(r.adminNombre)} para coordinar el pago y activarlo.</p><a class="btn wa" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar por WhatsApp</a></div>`;
     if(view()==='seguro')loadMine();
+    return;
+  }
+  if(f.id==='admf'){
+    const d=Object.fromEntries(new FormData(f)),er=$('#admerr');er.textContent='';
+    if(!String(d.usuario||'').trim()||!d.pass)return er.textContent='Poné el usuario y la contraseña.';
+    const b=f.querySelector('[type=submit]');b.disabled=true;
+    try{await BE.adminLogin(d.usuario,d.pass);location.hash='#admin'}catch(e){er.textContent=e.message;b.disabled=false}
     return;
   }
   if(f.id==='authf'){
