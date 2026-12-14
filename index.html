@@ -328,7 +328,10 @@ footer .cp{grid-column:1/-1;border-top:1px solid #ffffff14;padding-top:18px;font
 .mpbox{border:1.5px solid #009ee355;background:light-dark(#f0f9ff,#08202b);border-radius:16px;padding:18px;text-align:center}
 .mpamt{font-family:Sora,sans-serif;font-size:36px;font-weight:700;margin:4px 0 0}
 .alias{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:12px}.alias span{color:var(--mut);font-size:14px}.alias b{font-family:ui-monospace,monospace;font-size:17px}
-.btn.mpbtn{background:#009ee3;color:#fff;width:100%}
+.btn.mpbtn{background:#009ee3;color:#fff;width:100%;white-space:normal}
+.pasos{text-align:left;margin:4px 0 14px;padding-left:22px;font-size:15px}.pasos li{margin:4px 0}
+.otro{margin-top:12px;text-align:left}.otro summary{cursor:pointer;color:var(--mut);font-size:14px;text-align:center;margin-bottom:8px}
+.mpl{display:grid;gap:10px;max-width:640px}
 .demoadm{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:60;font-weight:500;max-width:calc(100% - 32px)}
 </style>
@@ -355,7 +358,7 @@ const CONFIG={
 };
 /* Tasas por defecto. Visa / Mastercard sale de la captura: sobre $100.000, 1 pago $106.530, 3x $127.505,76, 6x $140.768,74, 9x $152.838,59, 12x $165.536,97.
    Naranja X y Mercado Crédito quedan vacíos hasta que un administrador cargue sus porcentajes. */
-const DEF={tienda:'OASIS STORE',tasas:[
+const DEF={tienda:'OASIS STORE',mpLinks:{10000:'https://mpago.la/11gFkyE',15000:'https://mpago.la/18xP8Pm',20000:'https://mpago.la/1KzdreQ'},tasas:[
   {id:'visa',nombre:'Visa / Mastercard',filas:[{c:1,p:6.53},{c:3,p:27.50576},{c:6,p:40.76874},{c:9,p:52.83859},{c:12,p:65.53697}]},
   {id:'naranja',nombre:'Naranja X',filas:[]},
   {id:'mercado',nombre:'Mercado Crédito',filas:[]}
@@ -389,7 +392,13 @@ const SEG_MIN=SEG_TARIFAS[0].precio;
 const MP_ALIAS='nsalazar.mp',MP_URL='https://www.mercadopago.com.ar/';
 /* Abre la app de Mercado Pago. Si no está instalada, lleva a la tienda de apps (que muestra "Abrir" si ya la tenés). */
 const MP_DEV=(()=>{const ua=navigator.userAgent;return /Android/i.test(ua)?'android':(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))?'ios':'pc'})();
-const MP_ANDROID='intent://#Intent;package=com.mercadopago.wallet;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end';
+const MP_ANDROID='intent://home#Intent;scheme=mercadopago;package=com.mercadopago.wallet;end';
+const linkOk=u=>/^https:\/\/[^\s"'<>]+$/i.test(String(u||'').trim());
+const mpLink=precio=>{const u=(S.set.mpLinks||{})[precio];return linkOk(u)?u.trim():linkOk(DEF.mpLinks[precio])?DEF.mpLinks[precio]:''};
+/* Los reclamos del seguro se habilitan a partir de esta cuota paga */
+const MIN_RECLAMO=3;
+const reclamoOk=r=>r.estado==='activo'&&(r.cuotas||0)>=MIN_RECLAMO;
+const reclamoTxt=r=>{const f=MIN_RECLAMO-(r.cuotas||0);return reclamoOk(r)?'<span class="st ok">Reclamos habilitados</span>':`<span class="st pe">Reclamos desde la ${MIN_RECLAMO}ª cuota paga${r.estado==='activo'?` · ${f===1?'falta 1 cuota':'faltan '+f+' cuotas'}`:''}</span>`};
 const MP_IOS='mercadopago://',MP_APPSTORE='https://apps.apple.com/ar/app/id925436649';
 const mpHref=()=>MP_DEV==='android'?MP_ANDROID:MP_DEV==='ios'?MP_IOS:MP_URL;
 function abrirMP(ev){
@@ -505,7 +514,7 @@ function demoBackend(){
     async products(){return LS.get('tc_products',[])},
     async saveProduct(p){const a=LS.get('tc_products',[]),i=a.findIndex(x=>x.id===p.id);if(i>=0)a[i]=p;else a.unshift(p);LS.set('tc_products',a)},
     async deleteProduct(id){LS.set('tc_products',LS.get('tc_products',[]).filter(x=>x.id!==id))},
-    async settings(){const s=LS.get('tc_settings',null)||structuredClone(DEF);if(s.tienda==='Tu Tienda Celular')s.tienda=DEF.tienda;return s},
+    async settings(){const s=LS.get('tc_settings',null)||structuredClone(DEF);if(s.tienda==='Tu Tienda Celular')s.tienda=DEF.tienda;s.mpLinks={...DEF.mpLinks,...(s.mpLinks||{})};return s},
     async saveSettings(s){LS.set('tc_settings',s)},
     async clients(){return Object.values(LS.get('tc_users',{})).filter(u=>!adminOf(u.email))},
     async addSeguro(r){const a=LS.get('tc_seguros',[]);if(imeiUsado(a,r))throw new Error('Ese IMEI ya está registrado en un plan.');a.unshift(r);LS.set('tc_seguros',a)},
@@ -543,9 +552,9 @@ async function fbBackend(){
     products:wrap(async()=>(await F.getDocs(F.collection(db,'productos'))).docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.creado||0)-(a.creado||0))),
     saveProduct:wrap(async p=>{const{id,...r}=p;await F.setDoc(F.doc(db,'productos',id),r)}),
     deleteProduct:wrap(async id=>F.deleteDoc(F.doc(db,'productos',id))),
-    async settings(){const s=structuredClone(DEF);try{const p=await F.getDoc(F.doc(db,'config','publico'));if(p.exists()&&p.data().tienda)s.tienda=p.data().tienda}catch{}
+    async settings(){const s=structuredClone(DEF);try{const p=await F.getDoc(F.doc(db,'config','publico'));if(p.exists()){if(p.data().tienda)s.tienda=p.data().tienda;if(p.data().mpLinks)s.mpLinks={...DEF.mpLinks,...p.data().mpLinks}}}catch{}
       if(auth.currentUser){try{const t=await F.getDoc(F.doc(db,'config','tasas'));if(t.exists()&&Array.isArray(t.data().tasas))s.tasas=t.data().tasas}catch{}}return s},
-    saveSettings:wrap(async s=>{await F.setDoc(F.doc(db,'config','publico'),{tienda:s.tienda});await F.setDoc(F.doc(db,'config','tasas'),{tasas:s.tasas})}),
+    saveSettings:wrap(async s=>{await F.setDoc(F.doc(db,'config','publico'),{tienda:s.tienda,mpLinks:s.mpLinks||{}});await F.setDoc(F.doc(db,'config','tasas'),{tasas:s.tasas})}),
     clients:wrap(async()=>(await F.getDocs(F.collection(db,'usuarios'))).docs.map(d=>d.data()).filter(u=>!adminOf(u.email)).sort((a,b)=>(b.creado||0)-(a.creado||0))),
     addSeguro:wrap(async r=>{const{id,...x}=r;await F.setDoc(F.doc(db,'seguros',id),x)}),
     seguros:wrap(async uid=>{const c=F.collection(db,'seguros');const s=await F.getDocs(uid?F.query(c,F.where('uid','==',uid)):c);return s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.creado||0)-(a.creado||0))}),
@@ -594,25 +603,32 @@ async function loadMine(){
   try{const a=await BE.seguros(BE.user.uid);S.mine=a;if(view()!=='seguro')return;
     $('#mine').innerHTML=a.length?`<h2 style="font-size:24px">Mis seguros</h2><div class="mine">${a.map(r=>{const n=r.cuotas||0,id=esc(r.id),tel=r.adminTel||CONFIG.admins[0].tel,nom=r.adminNombre||CONFIG.admins[0].nombre;
       let acts='';
-      if(r.estado==='activo')acts=`<a class="btn wa sm" href="${esc(waTo(tel,`Hola ${nom} quiero hacer un reclamo del seguro ${r.plan} para mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Hacer un reclamo</a>
-        <button class="btn ${S.segBaja===r.id?'bad':'ghost'} sm" data-act="segbaja" data-id="${id}">${S.segBaja===r.id?'¿Confirmás la baja?':'Solicitar la baja'}</button>`;
+      if(r.estado==='activo')acts=reclamoOk(r)?`<a class="btn wa sm" href="${esc(waTo(tel,`Hola ${nom} quiero hacer un reclamo del seguro ${r.plan} para mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Hacer un reclamo</a>`:'';
+      if(r.estado==='activo')acts+=`<button class="btn ${S.segBaja===r.id?'bad':'ghost'} sm" data-act="segbaja" data-id="${id}">${S.segBaja===r.id?'¿Confirmás la baja?':'Solicitar la baja'}</button>`;
       else if(r.estado==='baja_solicitada')acts=`<a class="btn wa sm" href="${esc(waTo(tel,`Hola ${nom} solicité la baja del seguro ${r.plan} de mi ${r.equipo} (IMEI 1: ${r.imei1})`))}" target="_blank" rel="noopener">${WAI}Avisar por WhatsApp</a>
         <button class="btn ghost sm" data-act="segnobaja" data-id="${id}">Cancelar la solicitud</button>`;
       else if(r.estado!=='baja')acts=`<button class="btn acc sm" data-act="segpagar" data-id="${id}">Ver datos de pago</button><button class="btn ghost sm" data-act="segmod" data-id="${id}">Modificar</button>
         <button class="btn ${S.segDel===r.id?'bad':'ghost'} sm" data-act="segdel" data-id="${id}">${S.segDel===r.id?'¿Borrar el registro?':'Borrar'}</button>`;
-      const nota=r.estado==='baja_solicitada'?'Recibimos tu pedido de baja. Te vamos a contactar para confirmarla.':r.estado==='baja'?'Este seguro ya no está vigente.':r.estado==='activo'?'':`Pagá por Mercado Pago al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activarlo.`;
+      const nota=r.estado==='baja_solicitada'?'Recibimos tu pedido de baja. Te vamos a contactar para confirmarla.':r.estado==='baja'?'Este seguro ya no está vigente.':r.estado==='activo'?'':`Tocá <b>Ver datos de pago</b> para pagar con Mercado Pago y mandanos el comprobante para activarlo.`;
       return`<div class="ms${r.estado==='baja'?' off':''}"><div class="row" style="justify-content:space-between"><h3>${esc(r.plan)}</h3>${estTxt(r)}</div>
       <div>${esc(r.equipo)}${r.anio?` · lanzado en ${esc(r.anio)}`:''}</div><div class="imei">IMEI 1: ${esc(r.imei1)}<br>IMEI 2: ${esc(r.imei2)}</div>
-      <div>Valor mensual: <b>${fmt(r.precio)}</b></div>${r.estado!=='pendiente'?`<div>Cuotas pagas: <b>${n}</b></div>`:''}${nota?`<div class="sp">${nota}</div>`:''}${acts?`<div class="row" style="margin-top:6px;gap:8px">${acts}</div>`:''}</div>`}).join('')}</div>`:''}
+      <div>Valor mensual: <b>${fmt(r.precio)}</b></div>${r.estado!=='pendiente'?`<div>Cuotas pagas: <b>${n}</b></div>`:''}${r.estado==='activo'?`<div class="prog" aria-hidden="true"><i style="width:${Math.min(100,n/MIN_RECLAMO*100)}%"></i></div><div>${reclamoTxt(r)}</div>`:''}${nota?`<div class="sp">${nota}</div>`:''}${acts?`<div class="row" style="margin-top:6px;gap:8px">${acts}</div>`:''}</div>`}).join('')}</div>`:''}
   catch(e){$('#mine').innerHTML=''}
 }
 function mpHtml(r,titulo){const msg=`Hola ${r.adminNombre} te paso el comprobante del pago del ${r.plan} (${fmt(r.precio)})\nTeléfono: ${r.equipo} (${r.anio})\nIMEI 1: ${r.imei1}\nIMEI 2: ${r.imei2}`;
-  return`${titulo?`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>${titulo}</h3><p class="sp">${esc(r.equipo)} · lanzado en ${esc(r.anio)}</p></div>`:''}
-    <div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
-    <div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>
-    <a class="btn mpbtn" href="${esc(mpHref())}" target="${MP_DEV==='pc'?'_blank':'_top'}" data-act="mpapp" rel="noopener">${MP_DEV==='pc'?'Ir a Mercado Pago':'Abrir la app de Mercado Pago'}</a>
-    <p class="sp" style="margin:14px 0 8px">Transferí <b>${fmt(r.precio)}</b> al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activar el plan.</p>
-    <a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a></div>`}
+  const link=mpLink(r.precio),monto=Number(r.precio).toLocaleString('es-AR');
+  const ok=titulo?`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>${titulo}</h3><p class="sp">${esc(r.equipo)} · lanzado en ${esc(r.anio)}</p></div>`:'';
+  const alias=`<div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>`;
+  const wa=`<a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a>`;
+  if(link)return`${ok}<div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual · el monto ya viene cargado</p>
+    <a class="btn mpbtn lg" href="${esc(link)}" target="_blank" rel="noopener">Pagar ${fmt(r.precio)} con Mercado Pago</a>
+    <details class="otro"><summary>Prefiero transferir al alias</summary>${alias}<p class="sp" style="margin:0">Transferí exactamente <b>${fmt(r.precio)}</b>.</p></details>
+    <p class="sp" style="margin:14px 0 8px">Cuando pagues, mandanos el comprobante para activar el plan.</p>${wa}</div>`;
+  return`${ok}<div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
+    ${alias}<div class="alias"><span>Monto</span><b>${esc(monto)}</b><button type="button" class="btn ghost sm" data-act="copmonto" data-v="${esc(r.precio)}">Copiar</button></div>
+    <ol class="pasos"><li>Abrí la app de Mercado Pago.</li><li>Tocá <b>Transferir</b> y elegí <b>Con alias o CVU</b>.</li><li>Pegá el alias <b>${esc(MP_ALIAS)}</b>.</li><li>Poné el monto: <b>${fmt(r.precio)}</b>.</li></ol>
+    ${MP_DEV==='pc'?'':`<a class="btn mpbtn" href="${esc(mpHref())}" target="_top" data-act="mpapp" rel="noopener">Abrir la app de Mercado Pago</a>`}
+    <p class="sp" style="margin:14px 0 8px">Cuando pagues, mandanos el comprobante para activar el plan.</p>${wa}</div>`}
 function editSeg(r){
   const plan=S.prods.find(x=>x.id===r.planId)||S.prods.find(x=>x.cat==='seguro');if(!plan)return toast('El plan ya no está disponible.');
   openProd(plan.id);S.segEdit=r.id;S.segFoto=safeImg(r.foto)||null;
@@ -645,7 +661,7 @@ function renderGrid(cat){
   const visa=S.set.tasas.find(t=>t.id==='visa')||S.set.tasas[0];
   const maxF=visa&&visa.filas.length?visa.filas.reduce((a,b)=>b.c>a.c?b:a):null;
   $('#grid').innerHTML=list.map(p=>{
-    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?'<p class="cuota">Según el año de tu teléfono</p>':BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmtP(p,cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
+    const cq=p.tipo==='Cargador certificado'?'<p class="cuota" style="color:#b45309">No mantiene la garantía del equipo</p>':p.tipo==='Cargador original'?'<p class="cuota">Mantiene la garantía del equipo</p>':p.cat==='seguro'?`<p class="cuota">Según el año de tu teléfono · reclamos desde la ${MIN_RECLAMO}ª cuota</p>`:BE.user?(maxF&&maxF.c>1?`<p class="cuota">Hasta ${maxF.c} cuotas de ${fmtP(p,cuotas(p.precio,maxF).cuota,2)}</p>`:''):`<p class="cuota lock">Registrate para ver las cuotas</p>`;
     const tag=p.cat==='celular'&&p.cond?`<span class="tag${p.cond!=='Nuevo'&&p.cond!=='Sellado'?' re':''}">${esc(p.cond)}</span>`:p.cat==='accesorio'?`<span class="tag">${esc(p.tipo)}</span>`:'';
     return`<article class="card"><div class="ph" data-act="ver" data-id="${esc(p.id)}">${pic(p)}</div><div class="cb">${tag}<h3 data-act="ver" data-id="${esc(p.id)}">${esc(titulo(p))}</h3>${specs(p)?`<p class="sp">${esc(specs(p))}</p>`:''}<p class="price">${p.cat==='seguro'?'<span class="sp">Desde </span>':''}${fmtP(p,p.precio)}${p.cat==='seguro'?'<span class="sp"> /mes</span>':''}</p>${cq}<div class="acts"><button class="btn ghost sm" data-act="ver" data-id="${esc(p.id)}">${p.cat==='seguro'?'Contratar':BE.user?'Ver cuotas':'Ver más'}</button><a class="btn wa sm" href="${esc(waLink(p))}" target="_blank" rel="noopener">${WAI}Consultar</a></div></div></article>`}).join('');
 }
@@ -657,7 +673,7 @@ function closeModal(){$('#ov').hidden=true;document.body.style.overflow='';S.pen
 const lock=(p,t,d)=>`<div class="lockbox"><p><b>${t}</b><br>${d}</p><div class="row" style="justify-content:center"><button class="btn acc" data-act="reg" data-id="${esc(p.id)}">Crear cuenta</button><button class="btn ghost" data-act="login" data-id="${esc(p.id)}">Ingresar</button></div></div>`;
 function segCond(p){return`<div class="cond"><b>Qué cubre</b><ul><li>Rotura de <b>pantalla</b>, <b>pin de carga</b> y <b>tapa trasera</b>.</li></ul>
   <b>Valor mensual según el año de tu teléfono</b><div class="gext" style="margin:8px 0 10px">${SEG_TARIFAS.map(t=>`<div><span>${t.txt}</span><b>${fmt(t.precio)}</b></div>`).join('')}</div>
-  <b>Para registrarlo</b><ul><li>Cargá el <b>IMEI 1 y el IMEI 2</b> y una <b>foto del teléfono mostrando los IMEI</b>. Los ves marcando <b>*#06#</b>.</li><li>El pago se hace por <b>Mercado Pago</b> y el plan se activa cuando confirmamos el pago.</li></ul></div>`}
+  <b>Para registrarlo</b><ul><li>Cargá el <b>IMEI 1 y el IMEI 2</b> y una <b>foto del teléfono mostrando los IMEI</b>. Los ves marcando <b>*#06#</b>.</li><li>El pago se hace por <b>Mercado Pago</b> y el plan se activa cuando confirmamos el pago.</li><li>Los <b>reclamos</b> se pueden hacer <b>a partir de la ${MIN_RECLAMO}ª cuota paga</b>. Antes de eso el seguro todavía no cubre.</li></ul></div>`}
 function segHtml(p){
   if(!BE.user)return segCond(p)+lock(p,'Registrá tu teléfono','Creá tu cuenta o ingresá para registrar tu teléfono en este plan.');
   return segCond(p)+`<form id="segf" class="af" data-id="${esc(p.id)}" novalidate style="margin-top:16px"><h3>Registrar mi teléfono</h3>
@@ -758,8 +774,11 @@ function renderAdmin(){
   <div class="panel"><h2>Productos cargados</h2><p class="sub">${S.prods.length} en total. Los ocultos no los ven los clientes.</p><div id="plist"></div></div>
   <div class="panel"><h2>Tasas de financiación</h2><p class="sub">Recargo total sobre el precio para cada cantidad de cuotas. El cliente ve el valor de cada cuota y el total.</p>
    <label style="max-width:360px;margin-bottom:16px">Nombre de la tienda<input id="tname" value="${esc(S.draft.tienda)}"></label>
-   <div class="tasas" id="tasas"></div><div class="row" style="margin-top:14px"><button class="btn acc" data-act="savet">Guardar tasas</button><span class="sub" style="margin:0" id="tmsg"></span></div></div>
-  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Cuando llegue el pago a Mercado Pago (alias ${esc(MP_ALIAS)}), activá el plan y sumá las cuotas pagas. Si un cliente pide la baja, aparece acá para que la confirmes.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
+   <div class="tasas" id="tasas"></div>
+   <h3 style="font-size:18px;margin:22px 0 4px">Links de pago del seguro (Mercado Pago)</h3><p class="sub" style="font-size:14px">Creá en Mercado Pago un <b>Link de pago</b> por cada monto y pegalo acá. Así el cliente paga con el monto ya cargado. Si lo dejás vacío, se le pide transferir al alias ${esc(MP_ALIAS)}.</p>
+   <div class="mpl">${SEG_TARIFAS.map(t=>`<label>${esc(t.txt)} (${fmt(t.precio)})<input data-mpl="${t.precio}" type="url" inputmode="url" placeholder="https://mpago.la/..." value="${esc((S.draft.mpLinks||{})[t.precio]||'')}"></label>`).join('')}</div>
+   <div class="row" style="margin-top:14px"><button class="btn acc" data-act="savet">Guardar tasas y links</button><span class="sub" style="margin:0" id="tmsg"></span></div></div>
+  <div class="panel"><h2>Seguros registrados</h2><p class="sub">Cuando llegue el pago a Mercado Pago (alias ${esc(MP_ALIAS)}), activá el plan y sumá las cuotas pagas. Los reclamos se habilitan a partir de la ${MIN_RECLAMO}ª cuota paga. Si un cliente pide la baja, aparece acá para que la confirmes.</p><div id="slist"><p class="sub">Cargando…</p></div></div>
   <div class="panel"><h2>Clientes registrados</h2><div id="clist"><p class="sub">Cargando…</p></div></div>`;
   S.fotos=[...(ed?.fotos||[])].filter(safeImg);renderFotos();renderPList();renderTasas();loadSegs();loadClients();
 }
@@ -768,7 +787,7 @@ async function loadSegs(){
     $('#slist').innerHTML=a.length?`<table class="stack"><thead><tr><th>Cliente</th><th>Plan</th><th>Teléfono e IMEI</th><th>Foto IMEI</th><th>Estado</th><th>Cuotas pagas</th></tr></thead><tbody>${a.map(r=>`<tr><td><b>${esc(r.nombre)}</b><br><span class="sp">${esc(r.email)}</span></td><td>${esc(r.plan)}<br><span class="sp">${fmt(r.precio)} /mes</span></td><td>${esc(r.equipo)}${r.anio?` (${esc(r.anio)})`:''}<br><span class="imei sp">${esc(r.imei1)}<br>${esc(r.imei2)}</span></td>
     <td>${safeImg(r.foto)?`<button class="fbtn" data-act="verfoto" data-id="${esc(r.id)}" aria-label="Ver foto de los IMEI"><img src="${esc(r.foto)}" alt=""></button>`:'<span class="sp">Sin foto</span>'}</td>
     <td>${r.estado==='pendiente'||!r.estado?`<button class="btn acc sm" data-act="segact" data-id="${esc(r.id)}">Activar</button>`:r.estado==='baja_solicitada'?`${estTxt(r)}<br><button class="btn bad sm" style="margin-top:6px" data-act="segokbaja" data-id="${esc(r.id)}">Confirmar baja</button>`:estTxt(r)}</td>
-    <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="segc" data-v="-1" data-id="${esc(r.id)}" aria-label="Restar cuota">−</button><b style="min-width:20px;text-align:center">${r.cuotas||0}</b><button class="btn ghost sm" data-act="segc" data-v="1" data-id="${esc(r.id)}" aria-label="Sumar cuota">+</button></div></td></tr>`).join('')}</tbody></table>`:'<p class="sub">Todavía nadie registró un teléfono en un plan.</p>'}
+    <td><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="segc" data-v="-1" data-id="${esc(r.id)}" aria-label="Restar cuota">−</button><b style="min-width:20px;text-align:center">${r.cuotas||0}</b><button class="btn ghost sm" data-act="segc" data-v="1" data-id="${esc(r.id)}" aria-label="Sumar cuota">+</button></div>${r.estado==='activo'?`<div style="margin-top:6px">${reclamoTxt(r)}</div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">Todavía nadie registró un teléfono en un plan.</p>'}
   catch(e){if($('#slist'))$('#slist').innerHTML=`<p class="err">${esc(e.message)}</p>`}
 }
 function renderFotos(){$('#fprev').innerHTML=S.fotos.map((f,i)=>`<div><img src="${esc(f)}" alt="Foto ${i+1}"><button type="button" data-act="rmfoto" data-v="${i}" aria-label="Quitar foto">×</button></div>`).join('')}
@@ -834,12 +853,14 @@ document.addEventListener('click',async ev=>{
   else if(a==='segbaja'){if(S.segBaja!==id){S.segBaja=id;S.segDel=null;loadMine();return}S.segBaja=null;await BE.updSeguro(id,{estado:'baja_solicitada',bajaPedida:Date.now()});toast('Pedimos la baja de tu seguro');loadMine()}
   else if(a==='segnobaja'){await BE.updSeguro(id,{estado:'activo',bajaPedida:null});toast('Cancelaste la solicitud de baja');loadMine()}
   else if(a==='segokbaja'){t.disabled=true;await BE.updSeguro(id,{estado:'baja',bajaFecha:Date.now()});await loadSegs();toast('Seguro dado de baja')}
+  else if(a==='copmonto'){const m=String(Math.round(+v));try{await navigator.clipboard.writeText(m);toast('Monto copiado: '+fmt(+v))}catch{toast('Monto: '+fmt(+v))}}
   else if(a==='copalias'){try{await navigator.clipboard.writeText(MP_ALIAS);toast('Alias copiado: '+MP_ALIAS)}catch{toast('Alias: '+MP_ALIAS)}}
   else if(a==='rmsfoto'){S.segFoto=null;renderSFoto()}
   else if(a==='verfoto'){const r=(S.segs||[]).find(x=>x.id===id);if(r&&safeImg(r.foto))openModal(`<h2 style="font-size:22px;padding-right:44px">IMEI de ${esc(r.nombre)}</h2><p class="sub" style="margin:6px 0 12px">${esc(r.equipo)} · IMEI 1: ${esc(r.imei1)} · IMEI 2: ${esc(r.imei2)}</p><img src="${esc(r.foto)}" alt="Foto de los IMEI" style="width:100%;border-radius:12px;background:#fff">`)}
   else if(a==='addrow'){const m=S.draft.tasas[+t.dataset.m],last=m.filas[m.filas.length-1];m.filas.push({c:last?last.c+3:1,p:0});renderTasas()}
   else if(a==='rmrow'){S.draft.tasas[+t.dataset.m].filas.splice(+t.dataset.f,1);renderTasas()}
-  else if(a==='savet'){const d=structuredClone(S.draft);d.tienda=$('#tname').value.trim()||DEF.tienda;d.tasas.forEach(m=>m.filas=m.filas.filter(f=>f.c>=1&&f.p>=0).map(f=>({c:Math.round(f.c),p:f.p})).sort((x,y)=>x.c-y.c));
+  else if(a==='savet'){const d=structuredClone(S.draft);d.tienda=$('#tname').value.trim()||DEF.tienda;d.mpLinks={};
+    for(const el of document.querySelectorAll('[data-mpl]')){const u=el.value.trim();if(u&&!linkOk(u)){$('#tmsg').textContent='Revisá los links: tienen que empezar con https://';el.focus();return}if(u)d.mpLinks[el.dataset.mpl]=u}d.tasas.forEach(m=>m.filas=m.filas.filter(f=>f.c>=1&&f.p>=0).map(f=>({c:Math.round(f.c),p:f.p})).sort((x,y)=>x.c-y.c));
     t.disabled=true;try{await BE.saveSettings(d);S.set=d;S.draft=structuredClone(d);renderTop();renderTasas();$('#tmsg').textContent='Guardado'}finally{t.disabled=false}}
   }catch(e){const er=$('#aerr');if(er&&!$('#ov').hidden)er.textContent=e.message;else toast(e.message)}
 });
