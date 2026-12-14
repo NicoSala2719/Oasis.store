@@ -387,15 +387,15 @@ const SEG_TARIFAS=[{hasta:2022,precio:10000,txt:'Lanzados hasta 2022'},{hasta:20
 const segPrecio=anio=>(SEG_TARIFAS.find(t=>anio<=t.hasta)||SEG_TARIFAS[SEG_TARIFAS.length-1]).precio;
 const SEG_MIN=SEG_TARIFAS[0].precio;
 const MP_ALIAS='nsalazar.mp',MP_URL='https://www.mercadopago.com.ar/';
-/* Abre la app de Mercado Pago si está instalada; si no, la página web. */
-function abrirMP(){
-  const ua=navigator.userAgent,android=/Android/i.test(ua),ios=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+/* Abre la app de Mercado Pago. Si no está instalada, lleva a la tienda de apps (que muestra "Abrir" si ya la tenés). */
+const MP_DEV=(()=>{const ua=navigator.userAgent;return /Android/i.test(ua)?'android':(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))?'ios':'pc'})();
+const MP_ANDROID='intent://#Intent;package=com.mercadopago.wallet;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end';
+const MP_IOS='mercadopago://',MP_APPSTORE='https://apps.apple.com/ar/app/id925436649';
+const mpHref=()=>MP_DEV==='android'?MP_ANDROID:MP_DEV==='ios'?MP_IOS:MP_URL;
+function abrirMP(ev){
   try{navigator.clipboard?.writeText(MP_ALIAS).catch(()=>{})}catch{}
-  if(android){location.href='intent://#Intent;package=com.mercadopago.wallet;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url='+encodeURIComponent(MP_URL)+';end';return}
-  if(ios){let ido=false;const h=()=>{if(document.hidden)ido=true};document.addEventListener('visibilitychange',h);
-    setTimeout(()=>{document.removeEventListener('visibilitychange',h);if(!ido&&!document.hidden)location.href=MP_URL},1800);
-    location.href='mercadopago://';return}
-  window.open(MP_URL,'_blank','noopener');
+  if(MP_DEV==='ios'){let ido=false;const h=()=>{if(document.hidden)ido=true};document.addEventListener('visibilitychange',h);
+    setTimeout(()=>{document.removeEventListener('visibilitychange',h);if(!ido&&!document.hidden)location.href=MP_APPSTORE},1500)}
 }
 /* Año de lanzamiento de cada modelo. Para sumar uno: 'Nombre del modelo':año */
 const MODELOS=(()=>{const o={},add=(y,l)=>l.split(',').forEach(n=>o[n.trim()]=y);
@@ -610,7 +610,7 @@ function mpHtml(r,titulo){const msg=`Hola ${r.adminNombre} te paso el comprobant
   return`${titulo?`<div class="okreg"><div class="okic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>${titulo}</h3><p class="sp">${esc(r.equipo)} · lanzado en ${esc(r.anio)}</p></div>`:''}
     <div class="mpbox"><p style="margin:0">Pagá tu seguro con Mercado Pago</p><div class="mpamt">${fmt(r.precio)}</div><p class="sp" style="margin:0 0 12px">Primera cuota mensual</p>
     <div class="alias"><span>Alias</span><b>${esc(MP_ALIAS)}</b><button type="button" class="btn ghost sm" data-act="copalias">Copiar</button></div>
-    <a class="btn mpbtn" href="${esc(MP_URL)}" data-act="mpapp" rel="noopener">Abrir la app de Mercado Pago</a>
+    <a class="btn mpbtn" href="${esc(mpHref())}" target="${MP_DEV==='pc'?'_blank':'_top'}" data-act="mpapp" rel="noopener">${MP_DEV==='pc'?'Ir a Mercado Pago':'Abrir la app de Mercado Pago'}</a>
     <p class="sp" style="margin:14px 0 8px">Transferí <b>${fmt(r.precio)}</b> al alias <b>${esc(MP_ALIAS)}</b> y mandanos el comprobante para activar el plan.</p>
     <a class="btn wa" style="width:100%" href="${esc(waTo(r.adminTel,msg))}" target="_blank" rel="noopener">${WAI}Enviar comprobante por WhatsApp</a></div>`}
 function editSeg(r){
@@ -809,7 +809,7 @@ document.addEventListener('click',async ev=>{
   if(!$('#fabm').hidden&&!ev.target.closest('#fab')&&t?.dataset.act!=='fab')$('#fabm').hidden=true;
   if(!t)return;
   const a=t.dataset.act,id=t.dataset.id,v=t.dataset.v;
-  if(a==='mpapp'){ev.preventDefault();toast('Alias copiado: '+MP_ALIAS);abrirMP();return}
+  if(a==='mpapp'){toast('Alias copiado: '+MP_ALIAS);abrirMP(ev);return}
   try{
   if(a==='fab'){$('#fabm').hidden=!$('#fabm').hidden}
   else if(a==='cargo'){S.pendTipo='Cargador original';if(view()==='accesorios')render();else location.hash='#accesorios'}
